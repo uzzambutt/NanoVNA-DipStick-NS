@@ -293,9 +293,14 @@ RULESPATH = $(CHIBIOS)/os/common/startup/ARMCMx/compilers/GCC
 include $(RULESPATH)/rules.mk
 
 # DipStick Lite: these files stay at -O2 (signal processing, fast maths);
-# the rest is -Os. (lcd.c at -O2 costs 1.6 KB for DMA set-up code: not worth it)
+# the rest is -Os. (lcd.c at -O2 costs 1.6 KB for DMA set-up code: not worth it;
+# SMITH=1 Extended Charts compiles vna_math at -Os to hold the full RF Tools suite)
 ifneq ($(TARGET),F303)
+ifeq ($(SMITH),1)
+DT_HOT_SRC = dsp
+else
 DT_HOT_SRC = dsp vna_math
+endif
 $(addprefix $(OBJDIR)/,$(addsuffix .o,$(DT_HOT_SRC))): OPT := $(subst -Os,-O2,$(OPT))
 endif
 

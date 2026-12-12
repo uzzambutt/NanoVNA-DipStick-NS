@@ -112,10 +112,16 @@
 #define DT_LITE_VERSION "LITE 0.16"
 #define __DT_ONLY__
 #endif
-// Extended Charts Lite build (make TARGET=F072 SMITH=1): SD card support, which Lite's screens
-// never use, is left out, and the flash it frees holds the Smith and R + jX charts.
+// Extended Charts Lite build (make TARGET=F072 SMITH=1): unused Classic-only subsystems
+// (SD card, RTC/backup, data smooth, RLE8 capture, TDR) are left out so the freed flash
+// holds the full Extended Charts & RF Tools suite (Smith, R+jX, LogMag, S21, L-Match, etc.).
 #if defined(__DT_LITE__) && defined(DT_LITE_SMITH)
 #undef __USE_SD_CARD__
+#undef __USE_RTC__
+#undef __USE_BACKUP__
+#undef __USE_SMOOTH__
+#undef __USE_GRID_VALUES__
+#undef __CAPTURE_RLE8__
 #undef DT_LITE_VERSION
 #define DT_LITE_VERSION "LITE 0.16 - Extended Charts"
 #endif

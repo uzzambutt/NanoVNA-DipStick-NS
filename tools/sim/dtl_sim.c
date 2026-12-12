@@ -281,13 +281,21 @@ static double complex raw_reading(int part, double f) {
   return raw_scale * (gain * part_gamma(part, f) * cexp(-I * 2 * M_PI * f * 1.2e-9) + 0.02);
 }
 
-static int glitch;
+static int glitch, sim_s21_mode;
 static void sim_sweep(void) {
   for (int i = 0; i < sweep_points; i++) {
     double f = getFrequency(i);
     double complex g = (cal_status & CALSTAT_APPLY) ? part_gamma(attached, f) : raw_reading(attached, f);
     if (glitch && sweep_points > 50 && (i == 23 || i == 117)) g = -g;   // one-point spikes, as at a generator mode change
     measured[0][i][0] = creal(g); measured[0][i][1] = cimag(g);
+    // Simulated PORT 2 (S21): mode 0 = -0.6 dB thru jumper, mode 1 = 14.2 MHz bandpass filter (-1.4 dB passband)
+    double s21_mag = pow(10.0, -0.6 / 20.0);
+    if (sim_s21_mode == 1) {
+      double df = (f - 14.20e6) / 180e3;
+      double att_db = 1.4 + 20.0 * log10(1.0 + df * df);
+      s21_mag = pow(10.0, -(att_db + 0.6) / 20.0);
+    }
+    measured[1][i][0] = (float)s21_mag; measured[1][i][1] = 0.0f;
   }
 }
 static void cal_collect(int type) {
@@ -571,7 +579,13 @@ int main(int argc, char **argv) {
   expect("MODE starts as BAND, target mid-band", dt_mode == DT_MODE_BAND && dt_target_freq == 14175000);
   push(); expect("jog push -> CW, stays in Antenna Check", L.view == LV_CHECK && dt_mode == DT_MODE_CW && dt_target_freq == 14035000);
   screen("check_mode_cw");
-  tap(120, 148); expect("tap MODE -> DIGITAL", dt_mode == DT_MODE_DIGI);
+  tap(120,
+#ifdef DT_LITE_SMITH
+      155
+#else
+      148
+#endif
+  ); expect("tap MODE -> DIGITAL", dt_mode == DT_MODE_DIGI);
   push(); expect("push -> SSB", dt_mode == DT_MODE_SSB && dt_target_freq == 14250000);
   push(); expect("push -> AM", dt_mode == DT_MODE_AM);
   push(); expect("20m has no FM: wraps to BAND", dt_mode == DT_MODE_BAND && dt_target_freq == 14175000);
@@ -600,13 +614,23 @@ int main(int argc, char **argv) {
   attached = PART_LOAD; loop_once(); loop_once(); screen("smith_load");
   attached = PART_OPEN; loop_once(); loop_once(); screen("smith_open");
   attached = PART_ANTENNA; loop_once();
-  // Cycle Smith -> R + jX chart via jog push, and verify R + jX rendering, live updates & marker tap
+  // Cycle Smith -> R + jX -> LogMag -> SWR
   push(); loop_once(); expect("jog push cycles Smith -> R + jX chart", L.view == LV_RX && L.have);
   screen("rx_chart");
   res[0].fr = 14.25e6; res[0].rr = 75; live_check("rx_chart, antenna moved");
   jog(1); live_check("rx_chart, marker moved");
   { int m = L.marker; tap(60, 150); expect("tap on R + jX chart moves marker", L.marker != m); }
-  keyl("CHART"); loop_once(); expect("CHART key cycles R + jX -> SWR", L.view == LV_CHART);
+  keyl("CHART"); loop_once(); expect("CHART key cycles R + jX -> LogMag S11", L.view == LV_LOGMAG && L.have);
+  screen("logmag_chart");
+  res[0].fr = 14.12e6; live_check("logmag, antenna moved");
+  tap(120, 40); expect("tap hero on LogMag jumps to MIN dip", L.marker >= 0 && L.marker < sweep_points);
+  keyl("CHART"); loop_once(); expect("CHART key cycles LogMag -> SWR", L.view == LV_CHART);
+  // Test Sweep Hold / Ghost Trace + MIN pill on SWR Chart
+  tap(145, 268); loop_once(); expect("HOLD pill captures ghost trace", l_ghost_ok());
+  res[0].fr = 14.28e6; loop_once(); screen("chart_ghost");
+  live_check("chart with ghost trace");
+  tap(95, 268); expect("MIN pill jumps marker to dip", dt_swr_point(L.marker) <= 1.55f);
+  tap(145, 268); expect("CLR pill clears ghost trace", !l_ghost_ok());
   keyl("MENU"); expect("MENU goes back to the menu on SWR Chart", L.view == LV_MENU && L.sel == LM_CHART);
   L.sel = LM_RX; push(); loop_once(); expect("R + jX Chart opens from menu", L.view == LV_RX && L.have);
   keyl("MENU"); expect("MENU goes back to the menu on R + jX Chart", L.view == LV_MENU && L.sel == LM_RX);
@@ -667,11 +691,19 @@ int main(int argc, char **argv) {
   jog(1); live_check("tune after a step"); screen("tune");
   printf("4b. Jog held: keeps going\n");
   {
-    long_push(); l_go(LV_BANDS, 0);           // a list longer than the menu, now that it is short (issue #97)
+    long_push(); l_go(LV_BANDS, 0);
+#ifdef DT_LITE_SMITH
+    L.band_grp = 0;                           // HF group has 10 rows (wraps around nicely)
+    jog_hold(1, 300); expect("held 0.3 s: one step", L.sel == 1);
+    jog_hold(1, 1400); printf("     band list held 1.4 s: sel=%d\n", L.sel);
+    expect("band list held 1.4 s moves multiple rows", L.sel != 1);
+    { int s0 = L.sel; jog(-1); expect("a plain jog still works after a hold", L.sel == (s0 + 9) % 10); }
+#else
     jog_hold(1, 300); expect("held 0.3 s: one step", L.sel == 1);
     jog_hold(1, 1400); printf("     band list held 1.4 s: %d rows\n", L.sel - 1);
     expect("band list held 1.4 s: about 9 rows, one at a time", L.sel - 1 >= 6 && L.sel - 1 <= 11);
     jog(-1); expect("a plain jog still works after a hold", L.sel >= 6 && L.sel <= 11);
+#endif
     long_push(); L.sel = LM_CHART; push(); loop_once();
     { int m = L.marker; jog_hold(-1, 1400); printf("     chart marker held 1.4 s: %d points\n", m - L.marker);
       expect("SWR Chart marker keeps moving when held", m - L.marker >= 12); }
@@ -693,14 +725,25 @@ int main(int argc, char **argv) {
   keyl("MEASURE"); expect("50 ft RG-58 open", (L.cab.flags & DT_CABLE_VALID) && !(L.cab.flags & DT_CABLE_SHORT)); screen("cable_open");
   cab_end = -1; keyl("MEASURE"); expect("shorted far end", L.cab.flags & DT_CABLE_SHORT); screen("cable_short");
   printf("5b. Coax Test\n");
-  long_push(); L.sel = LM_COAX; push(); screen("coax_length");
+  long_push();
+#ifdef DT_LITE_SMITH
+  L.sel = LM_TOOLS; push(); L.sel = LT_COAX; push();
+#else
+  L.sel = LM_COAX; push();
+#endif
+  screen("coax_length");
   L_CFG_FLAGS &= (uint8_t)~L_FLAG_METRES;            // feet
   L.cx_lstep = 2; for (int i = 0; i < 5; i++) jog(1); L.cx_lstep = 0; jog(1); jog(-1);
   expect("length entered: 50.0 ft", L.cx_len10 == 500);
   live_check("coax length");
   screen("coax_length_set");
   keyl("MENU"); expect("MENU on the length step goes back to the menu", L.view == LV_MENU && L.sel == LM_COAX);
-  push(); expect("back in Coax Test, length kept", L.view == LV_COAX && L.cx_len10 == 500);
+#ifdef DT_LITE_SMITH
+  push(); L.sel = LT_COAX; push();
+#else
+  push();
+#endif
+  expect("back in Coax Test, length kept", L.view == LV_COAX && L.cx_len10 == 500);
   { int was = L.cx_lstep; tap(120, 114); expect("tapping STEP changes the step", L.cx_lstep == (was + 1) % 3); }
   keyl("NEXT"); expect("on to the open step", L.cx_step == 1); screen("coax_open");
   attached = PART_CABLE; cab_len = 15.24; cab_vf = 0.66; cab_k = 0.173; cab_z0 = 50; cab_end = -1;
@@ -729,6 +772,19 @@ int main(int argc, char **argv) {
   printf("6. Menu, About, easter egg\n");
   { // UP/DOWN keys page through a list; the jog moves one row
     __typeof__(L) saved = L;
+#ifdef DT_LITE_SMITH
+    l_open_bands_at(0); loop_once();
+    expect("Grouped Band Picker opens on HF tab", L.view == LV_BANDS && L.band_grp == 0 && l_list_len() == 10);
+    screen("bands_grouped");
+    tap(90, 30); expect("tap V/U tab switches to VHF/UHF group", L.band_grp == 1 && l_list_len() == 6);
+    keyl("GROUP"); expect("GROUP key steps to LoRa group", L.band_grp == 2 && l_list_len() == 3);
+    keyl("GROUP"); expect("GROUP key steps to Services group", L.band_grp == 3 && l_list_len() == 5);
+    keyl("GROUP"); expect("GROUP key wraps back to HF group", L.band_grp == 0);
+    keyl("DOWN"); expect("DOWN pages HF list to 10m", L.sel == L_BAND_ROWS && L.top == L_BAND_ROWS);
+    long_push(); L.sel = LM_CAL; push(); expect("calibrate list open", L.view == LV_CAL_SETUP);
+    keyl("DOWN"); expect("a list that fits on one page: DOWN still moves one row", L.sel == 1);
+    keyl("UP"); expect("and UP one row", L.sel == 0);
+#else
     l_go(LV_BANDS, 0); loop_once();
     int pages = (DT_BAND_COUNT + L_ROWS - 1) / L_ROWS;
     expect("the band list is longer than a page", DT_BAND_COUNT > L_ROWS);
@@ -746,6 +802,7 @@ int main(int argc, char **argv) {
     keyl("UP"); expect("and UP one row", L.sel == 0);
     l_go(LV_BANDS, L_ROWS + 3); loop_once();
     expect("opening a list on a row: the page UP/DOWN would show", L.top == L_ROWS && L.sel == L_ROWS + 3);
+#endif
     L = saved;
   }
   // issue #97: the settings live under Settings, as on the H4
@@ -812,7 +869,11 @@ int main(int argc, char **argv) {
   expect("DUDE APPROVED after 5 taps", L.about_taps == 5); screen("about");
   keyl("BACK"); expect("BACK on About: Settings, on About", L.view == LV_SETTINGS && L.sel == SX(LM_ABOUT));
   for (int g = 0; g < 4 && L.view != LV_MENU; g++) long_push();
+#ifdef DT_LITE_SMITH
+  l_open_bands_at(20); screen("bands");
+#else
   L.view = LV_BANDS; L.sel = 20; screen("bands");
+#endif
   printf("6b. Power on: last band (default) or menu\n");
   {
     l_open_band(5); L.view = LV_MENU;
@@ -876,9 +937,15 @@ int main(int argc, char **argv) {
     uint8_t fl = L_CFG_FLAGS, bd = L_CFG_BAND;
     tap(120, y0 + (L_KEYS_Y - y0) / 2);
     expect("a tap under the last row opens nothing (it was the hidden next row)", L.view == LV_MENU && L.sel == 0 && L_CFG_FLAGS == fl && L_CFG_BAND == bd);
+#ifdef DT_LITE_SMITH
+    l_open_bands_at(0); L.dirty = true; l_render();
+    tap(120, L_BAND_Y + L_BAND_ROWS * L_ROW_H + 1); expect("same on the band list", L.view == LV_BANDS && L.sel == 0);
+    tap(120, L_BAND_Y + L_BAND_ROWS * L_ROW_H - 4); expect("the last row on screen still opens", L.view == LV_CHECK && dt_band == L_BAND_ROWS - 1);
+#else
     L.view = LV_BANDS; L.sel = 0; L.top = 0; L.dirty = true; l_render();
     tap(120, y0 + 1); expect("same on the band list", L.view == LV_BANDS && L.sel == 0);
     tap(120, y0 - 4); expect("the last row on screen still opens", L.view == LV_CHECK && dt_band == L_ROWS - 1);
+#endif
   }
   printf("10. Stock screens (touch calibration, touch test, firmware update): landscape\n");
   L.dirty = false;
@@ -895,27 +962,32 @@ int main(int argc, char **argv) {
       tap((i % 3) * (L_W / 3) + 40, L_KP_Y + (i / 3) * L_KP_ROW_H + 10); } while (0)
     l_open_band(5); dt_mode_apply(); l_go(LV_CHECK, 0); loop_once(); loop_once();
     freq_t centre = dt_target_freq;
-    tap(120, 132); if (L.dirty || L.live) l_render();
-    expect("tapping TARGET opens the number pad, with nothing typed", L.view == LV_KEYPAD && L.kp_target && !L.kp[0]);
+#ifdef DT_LITE_SMITH
+    const int kty = 140, kmy = 155;
+#else
+    const int kty = 132, kmy = 148;
+#endif
+    tap(120, kty); if (L.dirty || L.live) l_render();
+    expect("tapping TARGET opens the number pad, with nothing typed", L.view == LV_KEYPAD && L.kp_target == 1 && !L.kp[0]);
     expect("keys: BACK, RESET, kHz, MHz", !strcmp(sim_keys[0], "BACK") && !strcmp(sim_keys[1], "RESET") && !strcmp(sim_keys[2], "kHz") && !strcmp(sim_keys[3], "MHz"));
     KP("14.2"); expect("typed 14.2", !strcmp(L.kp, "14.2"));
     KP("."); expect("a second point is ignored", !strcmp(L.kp, "14.2"));
     KP("5<"); expect("the arrow key takes the last digit back", !strcmp(L.kp, "14.2"));
     screen("keypad_target"); live_check("keypad_target");
     keyl("MHz"); expect("MHz: back in Antenna Check with the target at 14.200", L.view == LV_CHECK && dt_target_freq == 14200000);
-    tap(120, 132); KP("14150"); keyl("kHz"); expect("kHz: 14150 kHz is 14.150 MHz", L.view == LV_CHECK && dt_target_freq == 14150000);
-    tap(120, 132); KP("7.1"); keyl("MHz");
+    tap(120, kty); KP("14150"); keyl("kHz"); expect("kHz: 14150 kHz is 14.150 MHz", L.view == LV_CHECK && dt_target_freq == 14150000);
+    tap(120, kty); KP("7.1"); keyl("MHz");
     expect("a frequency outside the sweep is refused, with a reason", L.view == LV_KEYPAD && L.kp_err && dt_target_freq == 14150000);
     screen("keypad_target_error");
     KP("<"); expect("typing again clears the reason", !L.kp_err);
     keyl("BACK"); expect("BACK leaves the target unchanged", L.view == LV_CHECK && dt_target_freq == 14150000);
-    tap(120, 132); keyl("MHz"); expect("nothing typed, MHz: back unchanged", L.view == LV_CHECK && dt_target_freq == 14150000);
-    tap(120, 132); long_push(); expect("a long push in the number pad goes back to Antenna Check", L.view == LV_CHECK && dt_target_freq == 14150000);
-    tap(120, 132); KP("14.3"); push(); expect("jog push enters MHz", L.view == LV_CHECK && dt_target_freq == 14300000);
-    tap(120, 132); KP("999999999"); KP("9"); expect("nine characters at most", strlen(L.kp) == 9);
+    tap(120, kty); keyl("MHz"); expect("nothing typed, MHz: back unchanged", L.view == LV_CHECK && dt_target_freq == 14150000);
+    tap(120, kty); long_push(); expect("a long push in the number pad goes back to Antenna Check", L.view == LV_CHECK && dt_target_freq == 14150000);
+    tap(120, kty); KP("14.3"); push(); expect("jog push enters MHz", L.view == LV_CHECK && dt_target_freq == 14300000);
+    tap(120, kty); KP("999999999"); KP("9"); expect("nine characters at most", strlen(L.kp) == 9);
     keyl("MHz"); expect("a number far too big is refused, not wrapped round", L.view == LV_KEYPAD && L.kp_err && dt_target_freq == 14300000);
     keyl("RESET"); expect("RESET: the target back to the mode's frequency", L.view == LV_CHECK && dt_target_freq == centre);
-    tap(120, 148); expect("a tap on MODE still steps the mode", L.view == LV_CHECK);
+    tap(120, kmy); expect("a tap on MODE still steps the mode", L.view == LV_CHECK);
     l_tune_open(); loop_once();
     freq_t before = L.tune_f;
     tap(120, 115); if (L.dirty || L.live) l_render();
@@ -969,10 +1041,77 @@ int main(int argc, char **argv) {
 #ifdef DT_LITE_SMITH
     WAYOUT("Smith Chart",            l_go(LV_SMITH, 0),                                    "MENU", L.view == LV_MENU && L.sel == LM_SMITH);
     WAYOUT("R + jX Chart",           l_go(LV_RX, 0),                                       "MENU", L.view == LV_MENU && L.sel == LM_RX);
+    WAYOUT("LogMag S11",             l_go(LV_LOGMAG, 0),                                   "MENU", L.view == LV_MENU && L.sel == LM_TOOLS);
+    WAYOUT("S21 Through",            l_go(LV_S21, 0),                                      "MENU", L.view == LV_MENU && L.sel == LM_TOOLS);
+    WAYOUT("Custom Sweep",           l_go(LV_CUSTOM, 0),                                   "MENU", L.view == LV_MENU && L.sel == LM_TOOLS);
+    WAYOUT("RF Tools",               l_go(LV_TOOLS, 0),                                    "MENU", L.view == LV_MENU && L.sel == LM_TOOLS);
+    WAYOUT("Quick Ref",              l_go(LV_REF, 0),                                      "BACK", L.view == LV_SETTINGS && L.sel == SX(LM_QREF));
+    WAYOUT("Coax Loss Table",        l_go(LV_CABLE_LOSS, 0),                               "BACK", L.view == LV_CABLE);
+    WAYOUT("L-Match Calc",           l_match_open(LV_TOOLS, 14200000, 25, -30),            "BACK", L.view == LV_TOOLS);
 #endif
 #undef WAYOUT
     L.cx_step = 0; l_go(LV_MENU, 0);
   }
+#ifdef DT_LITE_SMITH
+  printf("12. Extended Charts Pro features (S21, Custom Sweep, L-Match, VHF/UHF Scan, Coax Loss, Custom VF, Quick Ref)\n");
+  {
+    // RF Tools submenu
+    l_go(LV_MENU, LM_TOOLS); push(); expect("RF Tools open", L.view == LV_TOOLS); screen("rf_tools");
+    // S21 Through: THRU 0 dB normalization + bandpass filter measurement + PEAK jump
+    sim_s21_mode = 0; l_open_band(5); l_go(LV_S21, 0); loop_once();
+    keyl("THRU"); expect("S21 THRU captured", l_s21_ref_valid() && fabsf(l_s21_db(50)) < 0.05f);
+    sim_s21_mode = 1; loop_once();
+    tap(125, 268); loop_once();
+    expect("S21 PEAK jumps to filter passband near 14.2 MHz", fabsf((float)getFrequency(L.marker) - 14.20e6f) < 30000.0f && fabsf(l_s21_db(L.marker) + 1.4f) < 0.4f);
+    screen("s21_through");
+    live_check("s21 through");
+    sim_s21_mode = 0;
+    // Custom Sweep: quick presets + custom keypad start/stop + launch SWEEP
+    l_go(LV_CUSTOM, 0); loop_once(); screen("custom_sweep");
+    tap(120, 232); expect("FM 88-108 preset selected", L.cust_f0 == 88000000 && L.cust_f1 == 108000000);
+    tap(120, 105); expect("tap START opens START keypad", L.view == LV_KEYPAD && L.kp_target == LKP_CUST_START);
+    for (const char *q = "7.0"; *q; q++) l_kp_press(*q);
+    keyl("MHz"); expect("Custom START set to 7.0 MHz", L.view == LV_CUSTOM && L.cust_f0 == 7000000);
+    tap(120, 155); for (const char *q = "7.3"; *q; q++) l_kp_press(*q);
+    keyl("MHz"); expect("Custom STOP set to 7.3 MHz", L.view == LV_CUSTOM && L.cust_f1 == 7300000);
+    keyl("SWEEP"); loop_once(); expect("SWEEP launches SWR Chart on custom 7.0-7.3 MHz", L.view == LV_CHART && dt_band == -1 && frequency0 == 7000000 && frequency1 == 7300000);
+    // L-Match Calc: Step-Up (R < 50) & Step-Down (R > 50) + 50/75 toggle
+    l_match_open(LV_CHECK, 14200000, 25.0f, -30.0f); screen("match_stepup");
+    l_match_open(LV_TUNE, 14200000, 120.0f, 40.0f); screen("match_stepdown");
+    keyl("75 " OHM); expect("Port Z toggled to 75 ohm", (L_CFG_FLAGS & DT_FLAG_Z75) != 0);
+    keyl("50 " OHM); expect("Port Z toggled back to 50 ohm", !(L_CFG_FLAGS & DT_FLAG_Z75));
+    // VHF/UHF Multi-band Scan (enable calibrated VHF/UHF slot 1 with a dual-band 2m/70cm antenna)
+    bool prev_vu = slot_used[1]; slot_used[1] = true;
+    typeof(res[0]) keep_r = res[0];
+    res[0].fr = 146.0e6; res[0].rr = 52; res[0].q = 15;
+    res[1].fr = 440.0e6; res[1].rr = 60; res[1].q = 18;
+    n_res = 2;
+    L.scan_vu = 0; l_hf_open(); loop_once();
+    keyl("V/U"); loop_once();
+    expect("Band Scan toggled to VHF/UHF 45-475 MHz", L.view == LV_HF && L.scan_vu == 1 && L.hf_ok && frequency0 == 45000000 && frequency1 == 475000000);
+    screen("band_scan_vu");
+    live_check("vhf/uhf band scan");
+    keyl("HF"); expect("Band Scan toggled back to HF", L.scan_vu == 0 && frequency0 == 1500000);
+    n_res = 1; res[0] = keep_r;
+    // Custom VF in Cable Check + Per-Band Coax Loss Table
+    attached = PART_CABLE; cab_len = 15.39; cab_vf = 0.72; cab_k = 0.173; cab_end = 1;
+    l_go(LV_CABLE, 0); loop_once();
+    tap(120, 114); expect("tap COAX row opens Custom VF keypad", L.view == LV_KEYPAD && L.kp_target == LKP_VF);
+    for (const char *q = "0.72"; *q; q++) l_kp_press(*q);
+    keyl("SET"); expect("Custom VF 0.72 saved without clobbering theme", L.view == LV_CABLE && l_vf_on() && l_vf_hh() == 72 && L_THEME_IDX == 0);
+    keyl("MEASURE"); expect("Cable Check filled loss table", L.cab_tbl[3] >= 0 && L.cab_tbl[7] >= 0);
+    tap(120, 146); expect("tap LOSS row opens Coax Loss Table", L.view == LV_CABLE_LOSS);
+    screen("cable_loss");
+    keyl("BACK"); expect("BACK returns to Cable Check", L.view == LV_CABLE);
+    tap(120, 114); keyl("PRESET"); expect("PRESET restores coax preset", L.view == LV_CABLE && !l_vf_on());
+    slot_used[1] = prev_vu;
+    attached = PART_ANTENNA;
+    // Quick Reference Card under Settings
+    l_go(LV_SETTINGS, SX(LM_QREF)); push(); expect("Quick Ref open", L.view == LV_REF); screen("quick_ref");
+    keyl("BACK"); expect("BACK returns to Settings", L.view == LV_SETTINGS && L.sel == SX(LM_QREF));
+    l_open_band(5); l_go(LV_MENU, 0);
+  }
+#endif
   fails += golden_finish(argc, argv);
   printf("\n%s: %d failure(s)\n", fails ? "FAILED" : "ALL PASSED", fails);
   return fails != 0;

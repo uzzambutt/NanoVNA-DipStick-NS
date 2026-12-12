@@ -66,17 +66,21 @@ static volatile vna_shellcmd_t  shell_function = 0;
 bool dt_console_waiting(void) { return shell_function != 0; }
 #endif
 
+#ifndef DT_LITE_SMITH
 #define ENABLED_DUMP_COMMAND
+#endif
 // Allow get threads debug info
 //#define ENABLE_THREADS_COMMAND
 // Enable vbat_offset command, allow change battery voltage correction in config
 #define ENABLE_VBAT_OFFSET_COMMAND
 // Info about NanoVNA, need fore soft
 #define ENABLE_INFO_COMMAND
+#ifndef DT_LITE_SMITH
 // Enable color command, allow change config color for traces, grid, menu
 #define ENABLE_COLOR_COMMAND
 // Enable transform command
 #define ENABLE_TRANSFORM_COMMAND
+#endif
 // Enable sample command
 //#define ENABLE_SAMPLE_COMMAND
 // Enable I2C command for send data to AIC3204, used for debug
@@ -103,10 +107,12 @@ bool dt_console_waiting(void) { return shell_function != 0; }
 #define ENABLE_SCANBIN_COMMAND
 // Enable debug for console command
 //#define DEBUG_CONSOLE_SHOW
+#ifndef DT_LITE_SMITH
 // Enable usart command
 #define ENABLE_USART_COMMAND
 // Enable config command
 #define ENABLE_CONFIG_COMMAND
+#endif
 #ifdef __USE_SD_CARD__
 // Enable SD card console command
 #define ENABLE_SD_CARD_COMMAND
@@ -121,7 +127,9 @@ static void update_frequencies(void);
 static int  set_frequency(freq_t freq);
 static void set_frequencies(freq_t start, freq_t stop, uint16_t points);
 DT_HOT static bool sweep(bool break_on_operation, uint16_t ch_mask);
+#ifdef ENABLE_TRANSFORM_COMMAND
 static void transform_domain(uint16_t ch_mask);
+#endif
 
 uint8_t sweep_mode = SWEEP_ENABLE;
 // current sweep point (used for continue sweep if user break)
@@ -296,7 +304,9 @@ static THD_FUNCTION(Thread1, arg)
 //    STOP_PROFILE;
 #endif
 //      START_PROFILE
+#ifdef ENABLE_TRANSFORM_COMMAND
       if ((props_mode & DOMAIN_MODE) == DOMAIN_TIME) transform_domain(mask);
+#endif
 //      STOP_PROFILE;
       // Prepare draw graphics, cache all lines, mark screen cells for redraw
       request_to_redraw(REDRAW_PLOT);
@@ -327,6 +337,7 @@ toggle_sweep(void)
   sweep_mode ^= SWEEP_ENABLE;
 }
 
+#ifdef ENABLE_TRANSFORM_COMMAND
 //
 //  Optimized Kaiser window functions for transform domain
 //
@@ -512,6 +523,7 @@ transform_domain(uint16_t ch_mask)
     for (i = 0; i < 2 * sweep_points; i++) data[i] = tmp[i];
   }
 }
+#endif // ENABLE_TRANSFORM_COMMAND
 
 // Shell commands output
 int shell_printf(const char *fmt, ...)
@@ -2169,10 +2181,12 @@ void set_trace_type(int t, int type, int channel)
   if (!update) return;
   if (trace[t].type != type) {
     trace[t].type = type;
+#ifndef DT_LITE_SMITH
     // Set default trace refpos
     set_trace_refpos(t, trace_info_list[type].refpos);
     // Set default trace scale
     set_trace_scale(t, trace_info_list[type].scale_unit);
+#endif
     request_to_redraw(REDRAW_AREA | REDRAW_PLOT | REDRAW_BACKUP); // need for update grid
   }
   set_trace_channel(t, channel);
@@ -2242,6 +2256,7 @@ void set_s21_offset(float offset)
   }
 }
 
+#ifndef DT_LITE_SMITH
 VNA_SHELL_FUNCTION(cmd_trace)
 {
   uint32_t t;
@@ -2397,6 +2412,7 @@ VNA_SHELL_FUNCTION(cmd_marker)
  usage:
   shell_printf("marker [n] [%s|{index}]" VNA_SHELL_NEWLINE_STR, cmd_marker_list);
 }
+#endif // !DT_LITE_SMITH
 
 VNA_SHELL_FUNCTION(cmd_touchcal)
 {
@@ -3048,10 +3064,12 @@ static const VNAShellCommand commands[] =
     {"cal"         , cmd_cal         , CMD_WAIT_MUTEX},
     {"save"        , cmd_save        , CMD_RUN_IN_LOAD},
     {"recall"      , cmd_recall      , CMD_WAIT_MUTEX|CMD_BREAK_SWEEP|CMD_RUN_IN_UI|CMD_RUN_IN_LOAD},
+#ifndef DT_LITE_SMITH
     {"trace"       , cmd_trace       , CMD_RUN_IN_LOAD},
     {"marker"      , cmd_marker      , CMD_RUN_IN_LOAD},
     {"edelay"      , cmd_edelay      , CMD_RUN_IN_LOAD},
     {"s21offset"   , cmd_s21offset   , CMD_RUN_IN_LOAD},
+#endif
     {"capture"     , cmd_capture     , CMD_WAIT_MUTEX|CMD_BREAK_SWEEP|CMD_RUN_IN_UI|CMD_USE_BUS},
 #ifdef __VNA_MEASURE_MODULE__
     {"measure"     , cmd_measure     , CMD_WAIT_MUTEX|CMD_BREAK_SWEEP|CMD_RUN_IN_UI|CMD_RUN_IN_LOAD},

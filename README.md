@@ -2,56 +2,58 @@
 
 An independent **2.8" NanoVNA-H (`STM32F072`)** fork by **[NorthernStudios (@uzzambutt)](https://github.com/uzzambutt)**, forked from [NanoVNA-DipStick](https://github.com/HamRadioDude/NanoVNA-DipStick) by HamRadioDude, built on [NanoVNA-D](https://github.com/DiSlord/NanoVNA-D) by DiSlord and the original [NanoVNA](https://github.com/ttrftech/NanoVNA) by edy555.
 
-Turn your 2.8" NanoVNA-H into a portrait, handheld antenna & RF analyzer—hold it with the ports on top, pick a band or custom frequency span, and inspect SWR, Smith, R + jX, Return Loss (LogMag), S21 Through, L-Match matching networks, coax length/loss, and impedance in DipStick's smooth Atkinson Hyperlegible fonts.
+Turn your 2.8" NanoVNA-H into a full handheld portrait RF lab—hold it with the ports on top and run Antenna Check, Tune Mode, SWR (with 1–2 fine zoom & live min envelope), Smith, R + jX, Return Loss (LogMag), PORT 2 S21 Through (with `-3 dB` BW/Q & Phase `±180°`), Custom Sweep, L-Match Calculator, CW RF Signal Generator, LCR/SRF Component Meter, TDR Visual Cable Fault Graph, Quartz Crystal Analyzer, Cable Check + 12-band Coax Loss, and Coax Test.
 
 > **Hardware target:** **2.8" NanoVNA-H (`STM32F072`, 128 KB flash)** only. Never flash this `.bin` onto a NanoVNA-H4, F V2, or V2_2.
 > **Bug reports & feature requests:** please open an issue on **[uzzambutt/NorthernStudios-DipStickV2/issues](https://github.com/uzzambutt/NorthernStudios-DipStickV2/issues)** (not on upstream `HamRadioDude/NanoVNA-DipStick`).
 
-| Main Menu (DAY White) | Antenna Check | S21 Through (PORT 2) | L-Match Calculator |
+| Main Menu (`NS` DAY White) | S21 Through (`BW/Q`) | TDR Fault Graph | Xtal Analyzer (`Fs/Fp/Q`) |
 |---|---|---|---|
-| ![Main Menu](doc/dt-lite/menu.png) | ![Antenna Check](doc/dt-lite/antenna-check.png) | ![S21 Through](doc/dt-lite/s21-through.png) | ![L-Match Calculator](doc/dt-lite/match-stepup.png) |
+| ![Main Menu](doc/dt-lite/menu.png) | ![S21 Through](doc/dt-lite/s21-through.png) | ![TDR Fault Graph](doc/dt-lite/tdr-fault.png) | ![Xtal Analyzer](doc/dt-lite/xtal-analyzer.png) |
 
 ---
 
-## Features (NanoVNA-H `SMITH=1` Build)
+## Features (`TARGET=F072 SMITH=1`)
 
-### UI, Themes & Navigation
-- **Portrait handheld layout (240×320, ports on top)** with full H4-style vector icons, status bar badges (`DT`, `CAL OK`/`NO CAL`, band, battery %), `▶` selection indicators, framed soft keys, and smooth anti-aliased fonts.
+### UI, Branding, Themes & Navigation
+- **Full `NS` Branding & Portrait Layout (240×320, ports on top):** `NS` status-bar badge on every screen, H4-style vector icons, `CAL OK`/`NO CAL`/band/battery cells, framed soft keys, smooth 4-level anti-aliased fonts, and a rebranded **NorthernStudios DipStick V2** About page with scannable GitHub profile (`@uzzambutt`) and repo QR codes.
 - **5 H4 Color Themes (`Settings → Theme`):** **DAY** (white default), **DT** (dark black & yellow), **NIGHT** (red), **PHOSPHOR** (green), and **CB SAFE** (colorblind-safe).
-- **Grouped 4-Tab Band Picker (`Bands`):** Quick segmented tabs for **HF**, **V/U**, **LoRa**, and **SVC** (`Airband`, `MURS`, `Marine`, `GMRS/FRS`, `CB`), showing which calibration slot covers each band.
-- **On-Screen Numeric Keypad:** Type exact target frequencies (MHz or kHz), custom sweep start/stop limits, or custom coax velocity factor (`0.30–0.99`).
-- **`50 Ω / 75 Ω` Port Reference (`Settings → Port Z`)** and a built-in **Quick Reference Card (`Settings → Quick Ref`)** mapping `SWR ↔ Return Loss ↔ Forward % ↔ Reflected %`.
+- **Grouped 4-Tab Band Picker (`Bands`):** Quick segmented tabs for **HF**, **V/U**, **LoRa**, and **SVC** (`Airband`, `MURS`, `Marine`, `GMRS/FRS`, `CB`), showing calibration status for every band.
+- **On-Screen Numeric Keypad:** Type exact target frequencies (MHz/kHz), CW Signal Generator frequencies, custom sweep start/stop limits, or custom coax velocity factor (`0.30–0.99`).
+- **`50 Ω / 75 Ω` Port Reference (`Settings → Port Z`)** and **Quick Reference Card (`Settings → Quick Ref`)** with an `SWR ↔ RL ↔ FWD% ↔ REFL%` table plus a live **Dipole (`½λ`) & Quarter-Wave (`¼λ`) Cut-Length Helper** for your active frequency.
 
-### Antenna Analysis & Charts (`PORT 1 / S11`)
-- **Antenna Check:** Large SWR at your target frequency with 5-square rating, best SWR + frequency, **`2:1 BANDWIDTH`** readout, **`Z (TAP=MATCH)`** one-tap jump to the L-Match calculator, **SHORTEN / LENGTHEN / ON TARGET** hints, ITU region band-plan **MODE** targets (CW / Digital / SSB / AM / FM), and a live mini-graph (tap to freeze a ghost trace).
+### Antenna Analysis & S11 Charts (`PORT 1`)
+- **Antenna Check:** Large SWR at target with 5-square rating, best SWR + frequency, **`2:1 BANDWIDTH`**, **`Z (TAP=MATCH)`** one-tap jump to the L-Match calculator, **SHORTEN / LENGTHEN / ON TARGET** hints, ITU region band-plan **MODE** targets, and a live mini-graph (tap for ghost trace).
 - **4 Live S11 Charts** (press **CHART** or click the jog wheel to cycle):
-  1. **SWR Chart (`1.0–4.0`)** with **`[HOLD]` / `[CLR]`** ghost trace overlay for before/after tuning comparison and **`[MIN]`** dip jump.
-  2. **Smith Chart** with 2:1 SWR circle, marker frequency, SWR, impedance `R ± jX`, and live equivalent series **`L` / `C`**.
-  3. **R + jX Chart** auto-scaling symmetrically (`±25 Ω` to `±5000 Ω`) with resistance `R`, reactance `X`, and live equivalent **`L` / `C`**.
+  1. **SWR Chart (`1.0–4.0` & Fine `1.0–2.0` Zoom):** Tap the Y-axis to toggle **Fine SWR Zoom (`1.0–2.0`)** with a dashed `1.5:1` line; tap **`[HOLD]` → `[ENV]` → `[CLR]`** to freeze a static snapshot or track a **live best-seen minimum SWR envelope** hands-free; tap **`[MIN]`** to jump to the dip.
+  2. **Smith Chart** with 2:1 SWR circle, impedance `R ± jX`, and live equivalent series **`L` / `C`**.
+  3. **R + jX Chart** auto-scaling symmetrically (`±25 Ω` to `±5000 Ω`) with live equivalent **`L` / `C`**.
   4. **Return Loss (`S11 LogMag dB`)** plotted `0` to `-40 dB` with a dashed `-10 dB` (`~2:1 SWR`) line and **`[MIN]`** dip jump.
-- **Tune Mode:** Continuous single-frequency sweep with huge SWR + 5-square rating, **`RL / POWER`** (`dB` + forward power %), **`Reflected %`**, **`EQ. L / C`** (`nH`/`µH`/`mH` or `pF`/`nF`/`µF`), **`Z (TAP=MATCH)`**, and live SWR bar with best-seen marker.
-- **Multi-Band Scan (`Band Scan`):** Toggle between **HF Overview** (`1.5–31 MHz`, 10 HF bands) and **VHF/UHF Scan** (`45–475 MHz`, 9 bands: `6m`, `Airband`, `2m`, `MURS`, `Marine`, `1.25m`, `LoRa 433`, `70cm`, `GMRS/FRS`). Tap the hero card to jump to the best dip, or press **CHECK** to open that band.
+- **Tune Mode:** Continuous single-frequency sweep with huge SWR, **`RL / POWER`** (`dB` + forward %), **`Reflected %`**, **`EQ. L / C`**, **`Z (TAP=MATCH)`**, and SWR bar with best-seen marker.
+- **Multi-Band Scan (`Band Scan`):** Toggle between **HF Overview** (`1.5–31 MHz`, 10 HF bands) and **VHF/UHF Scan** (`45–475 MHz`, 9 bands: `6m`, `Airband`, `2m`, `MURS`, `Marine`, `1.25m`, `LoRa 433`, `70cm`, `GMRS/FRS`).
 
-### Two-Port S21, Custom Sweep & Matching Tools (`RF Tools`)
-- **PORT 2 (`S21`) Through:** Measure filters, attenuators, traps, balun/choke isolation, and coax insertion loss (`0` to `-60 dB`, dashed `-3 dB` line). One-press **THRU** captures a `0 dB` baseline in RAM without touching saved S11 calibrations; **`[PEAK]`** jumps straight to the passband peak.
-- **Custom Frequency Span (`Custom Sweep`):** Type any Start and Stop frequency (or pick quick presets: `HF 1-30`, `FM 88-108`, `VU 50-470`), check which saved calibration slot covers the span, and launch directly into **SWEEP**, **S21**, or **CHECK**.
-- **L-Match Impedance Calculator (`L-Match Calc`):** Computes exact textbook Low-Pass and High-Pass L-network solutions in real `nH`/`µH`/`pF`/`nF` for both step-up (`R < Z0`) and step-down (`R > Z0`) impedances at `50 Ω` or `75 Ω`.
+### RF Tools & Bench Instruments (`Main Menu → RF Tools`, all 9 on one page)
+- **PORT 2 (`S21`) Through + `-3 dB` BW/Q + Phase (`±180°`):** Measure filters, attenuators, traps, balun/choke isolation, and coax insertion loss (`0` to `-60 dB`, dashed `-3 dB` line). Automatically calculates **`-3 dB` Bandwidth (`BW`) and `Q`-factor** in the hero bar, captures a 1-press **`THRU 0 dB`** baseline in RAM without touching S11 calibrations, jumps to **`[PEAK]`**, and toggles **`[PHS]` / `[MAG]`** for live **S21 Phase (`±180°`)**!
+- **CW RF Signal Generator (`Signal Gen (CW)`):** Turns PORT 1 into a handheld Si5351 RF test signal source (`50 kHz – 900 MHz+`) with keypad frequency entry, jog step tuning, `2 / 4 / 6 / 8 mA` drive selector, harmonic mode readout, and safe `TX OFF` default on entry/exit.
+- **LCR / Component & SRF Meter (`LCR / SRF Meter`):** Measures unknown inductors, capacitors, chokes, and resistors on PORT 1 (`L/C`, `ESR (R)`, `X`, `Q Factor`, `|Z|`, `Phase °`), automatically detects **Self-Resonant Frequency (`SRF`)** across the sweep, and plots a live reactance sparkline with green `SRF` cursor.
+- **Visual Cable Fault Graph (`TDR Fault Graph`):** Runs a Hann-windowed inverse DFT of PORT 1 S11 reflection across distance (`1× / 2× / 4× / 8×` zoom, ft or m), plotting reflection magnitude `|Γ|` vs distance so you can visually spot open/short ends, kinks, splices, and bad connectors. Also opens with 1 tap on the **Cable Check** hero card.
+- **Quartz Crystal Analyzer (`Xtal Analyzer`):** Sweeps a quartz crystal across `PORT 1 → PORT 2` on S21 and calculates series resonance **`Fs`**, parallel anti-resonance **`Fp`**, insertion loss **`IL`**, motional series resistance **`Rm`**, **`-3 dB BW`**, and **`Q Factor`**, with a live response graph marking both `Fs` and `Fp`.
+- **Custom Frequency Span (`Custom Sweep`):** Type any Start and Stop frequency (or tap presets `HF 1-30`, `FM 88-108`, `VU 50-470`), inspect calibration coverage, and launch straight into **SWEEP**, **S21**, or **CHECK**.
+- **L-Match Impedance Calculator (`L-Match Calc`):** Exact textbook Low-Pass and High-Pass L-network component values (`nH`/`µH`/`pF`/`nF`) for step-up (`R < Z0`) and step-down (`R > Z0`) matching at `50 Ω` or `75 Ω`.
+- **Coax Test (`Z0` & `VF`):** Measures characteristic impedance (`Z0`) from open + shorted sweeps (no VF needed), plus one-way delay and actual velocity factor when length is given.
 
-### Cable & Feedline Tools
-- **Cable Check:** Measures cable length (feet or metres) or **distance to a short**, detects open/shorted/loaded far ends, calculates **`100 MHz` coax loss + `% power kept`**, supports **Custom Velocity Factor (`0.30–0.99`)** by tapping `COAX / VF (TAP)`, and opens a **12-band Coax Loss Table** (`160m`–`70cm`) when you tap `LOSS (TAP=TABLE)`.
-- **Coax Test:** Measures a cable's characteristic impedance (**`Z0`**) from open + shorted sweeps (no VF or length required), plus one-way delay and actual **velocity factor** when you enter the cable's physical length.
-
-### Calibration & PC Link
-- **Guided Calibration Wizard:** Shows a **PORT 1** upward arrow + **PORT 2** connector icon, walks through **OPEN → SHORT → LOAD** for `HF ALL` (slot 0), `VHF/UHF` (slot 1), and `LoRa/33cm` (slot 2), and catches wrong/swapped calibration parts automatically.
-- **Full USB Compatibility:** Keeps all USB commands required by **NanoVNA-Saver** and **NanoVNA-App** (`tools/check_lite.sh`: `0` contract problems).
+### Cable Check, Calibration & PC Link
+- **Cable Check:** Length (ft/m) or distance to a short, open/short/loaded detection, `100 MHz` coax loss + `% power kept`, **Custom Velocity Factor (`0.30–0.99`)**, and a **12-band Coax Loss Table** (`160m`–`70cm`).
+- **Guided Calibration Wizard:** `PORT 1` arrow + `PORT 2` graphic, `OPEN → SHORT → LOAD` for `HF ALL` (slot 0), `VHF/UHF` (slot 1), and `LoRa/33cm` (slot 2), with automatic wrong-part detection.
+- **Full USB PC Link:** Preserves all 15 USB commands required by **NanoVNA-Saver** and **NanoVNA-App** (`tools/check_lite.sh`: `0` contract problems).
 
 ---
 
-## Complete NanoVNA-H Screen Gallery (240×320)
+## Complete NanoVNA-H Screen Gallery (All 36 Screens, 240×320)
 
 ### 1. Main Menu, RF Tools, Grouped Bands & Settings
 
-| Main Menu | RF Tools Hub | Grouped Band Picker | Settings |
+| Main Menu | RF Tools (All 9 Tools) | Grouped Band Picker | Settings |
 |---|---|---|---|
 | ![Main Menu](doc/dt-lite/menu.png) | ![RF Tools](doc/dt-lite/rf-tools.png) | ![Grouped Band Picker](doc/dt-lite/bands-grouped.png) | ![Settings](doc/dt-lite/settings.png) |
 
@@ -61,158 +63,141 @@ Turn your 2.8" NanoVNA-H into a portrait, handheld antenna & RF analyzer—hold 
 |---|---|---|---|
 | ![Antenna Check](doc/dt-lite/antenna-check.png) | ![On Target](doc/dt-lite/antenna-check-on-target.png) | ![Antenna Check DT Dark](doc/dt-lite/antenna-check-dt-dark.png) | ![Keypad](doc/dt-lite/keypad-target.png) |
 
-### 3. S11 Charts & Ghost Hold Compare
+### 3. S11 Charts, Fine `1–2` SWR Zoom & Ghost/Envelope Hold
 
-| SWR Chart | SWR Ghost `[HOLD]` | Smith Chart (`L/C`) | R + jX Chart (`L/C`) |
+| SWR Chart (`1–4`) | SWR Fine Zoom (`1–2`) | SWR Ghost / Envelope | Smith Chart (`L/C`) |
 |---|---|---|---|
-| ![SWR Chart](doc/dt-lite/swr-chart.png) | ![SWR Ghost Hold](doc/dt-lite/swr-ghost.png) | ![Smith Chart](doc/dt-lite/smith-chart.png) | ![R + jX Chart](doc/dt-lite/rx-chart.png) |
+| ![SWR Chart](doc/dt-lite/swr-chart.png) | ![SWR Zoom 1-2](doc/dt-lite/swr-zoom.png) | ![SWR Ghost Hold](doc/dt-lite/swr-ghost.png) | ![Smith Chart](doc/dt-lite/smith-chart.png) |
 
-| Return Loss (`S11 LogMag dB`) |
+| R + jX Chart (`L/C`) | Return Loss (`S11 LogMag dB`) |
+|---|---|
+| ![R + jX Chart](doc/dt-lite/rx-chart.png) | ![LogMag S11](doc/dt-lite/logmag-chart.png) |
+
+### 4. PORT 2 (`S21`) Magnitude (`BW/Q`), S21 Phase, Custom Sweep & L-Match
+
+| S21 Through (`BW/Q`) | S21 Phase (`±180°`) | Custom Frequency Span | L-Match (Step-Up) |
+|---|---|---|---|
+| ![S21 Through](doc/dt-lite/s21-through.png) | ![S21 Phase](doc/dt-lite/s21-phase.png) | ![Custom Sweep](doc/dt-lite/custom-sweep.png) | ![L-Match Step-Up](doc/dt-lite/match-stepup.png) |
+
+| L-Match (Step-Down) |
 |---|
-| ![LogMag S11](doc/dt-lite/logmag-chart.png) |
+| ![L-Match Step-Down](doc/dt-lite/match-stepdown.png) |
 
-### 4. Two-Port S21, Custom Sweep & L-Match Calculator
+### 5. New RF Bench Instruments (Signal Gen, LCR/SRF, TDR Fault Graph, Xtal Analyzer)
 
-| PORT 2 (`S21`) Through | Custom Frequency Span | L-Match (Step-Up `R < Z0`) | L-Match (Step-Down `R > Z0`) |
+| CW RF Signal Generator | LCR / SRF Component Meter | TDR Visual Cable Fault Graph | Quartz Crystal Analyzer |
 |---|---|---|---|
-| ![S21 Through](doc/dt-lite/s21-through.png) | ![Custom Sweep](doc/dt-lite/custom-sweep.png) | ![L-Match Step-Up](doc/dt-lite/match-stepup.png) | ![L-Match Step-Down](doc/dt-lite/match-stepdown.png) |
+| ![CW Signal Gen](doc/dt-lite/siggen.png) | ![LCR / SRF Meter](doc/dt-lite/lcr-meter.png) | ![TDR Fault Graph](doc/dt-lite/tdr-fault.png) | ![Xtal Analyzer](doc/dt-lite/xtal-analyzer.png) |
 
-### 5. Tune Mode & Multi-Band Scan (HF + VHF/UHF)
+### 6. Tune Mode & Multi-Band Scan (HF + VHF/UHF)
 
 | Tune Mode (`RL/PWR`, `L/C`) | HF Band Scan (`1.5–31 MHz`) | VHF/UHF Band Scan (`45–475 MHz`) |
 |---|---|---|
 | ![Tune Mode](doc/dt-lite/tune.png) | ![HF Band Scan](doc/dt-lite/hf-scan.png) | ![VHF/UHF Band Scan](doc/dt-lite/vhf-uhf-scan.png) |
 
-### 6. Cable Check, 12-Band Coax Loss & Coax Test
+### 7. Cable Check, 12-Band Coax Loss & Coax Test
 
 | Cable Check (Open) | Cable Check (Short Fault) | 12-Band Coax Loss Table | Coax Test (`Z0` & `VF`) |
 |---|---|---|---|
 | ![Cable Check](doc/dt-lite/cable-check.png) | ![Cable Check Short](doc/dt-lite/cable-short.png) | ![Coax Loss Table](doc/dt-lite/cable-loss-table.png) | ![Coax Test](doc/dt-lite/coax-test.png) |
 
-### 7. Calibration Wizard, Quick Reference & About
+### 8. Calibration Wizard, Quick Ref (+ Cut Lengths) & About (`NS V2`)
 
 | Calibrate Ranges | PORT 1 OPEN Step | Wrong-Part Warning | Calibrated & Saved |
 |---|---|---|---|
 | ![Calibrate Ranges](doc/dt-lite/calibrate-setup.png) | ![Calibrate Open](doc/dt-lite/calibrate.png) | ![Wrong Part Warning](doc/dt-lite/calibrate-wrong-part.png) | ![Calibrated](doc/dt-lite/calibrate-done.png) |
 
-| Quick Reference Card | About (NorthernStudios V2 + QR Codes) |
+| Quick Ref + Dipole/¼λ Cut Lengths | About (NorthernStudios V2 + QR Codes) |
 |---|---|
 | ![Quick Ref](doc/dt-lite/quick-ref.png) | ![About](doc/dt-lite/about.png) |
 
 ---
 
-## Using LogMag (`S11`) and `S21 Through`
-
-### Return Loss (`LogMag S11`)
-1. Connect your antenna or load to **PORT 1 (CH0)**.
-2. Open **RF Tools → Return Loss (dB)**, or press **CHART** from SWR / Smith / R + jX to cycle **SWR → Smith → R + jX → LogMag**.
-3. The dashed **`-10 dB`** line corresponds to **~1.92:1 SWR** (90% forward power); **`-14 dB`** ≈ 1.5:1 SWR; **`-20 dB`** ≈ 1.22:1 SWR.
-4. Tap **`[MIN]`** (or the top hero card) to jump straight to the deepest return-loss dip.
-
-### PORT 2 (`S21`) Through / Filter / Balun / Coax Loss
-1. Open **RF Tools → S21 Through** (or set an arbitrary range in **Custom Sweep** and tap **S21**).
-2. **Zero the reference (`THRU 0 dB`):** Connect a short jumper directly between **PORT 1** and **PORT 2**, let one sweep complete, and press **THRU**.
-   - The baseline is stored in RAM (`202 B`) and does **not** overwrite your saved S11 calibration slots.
-   - If you switch bands or change frequency span, press **THRU** again on the new span.
-3. **Insert your device under test** (filter, attenuator, coax run, or common-mode choke) between **PORT 1** and **PORT 2**.
-4. Read insertion loss live against the dashed **`-3 dB`** passband line, or tap **`[PEAK]`** to jump to the passband peak.
-
----
-
-## Controls
+## Controls Quick Reference
 
 | Screen | Jog Up / Down | Jog Press | Jog Long Press | Touch Shortcuts |
 |---|---|---|---|---|
-| **Lists** (Menu, RF Tools, Bands, Settings) | Move selection | Open / Toggle | Back / Menu | Tap row to select/open; tap tab bar on **Bands** |
-| **Antenna Check** | Previous / next band | Cycle MODE | Menu | Tap **TARGET** for keypad; tap **Z** for L-Match; tap mini-graph to **HOLD/CLR** ghost trace |
-| **Tune Mode** | Move frequency | Next step size | Menu | Tap **FREQUENCY** for keypad; tap **Z** for L-Match |
-| **SWR / Smith / R+jX / LogMag** | Move marker | Next chart | Menu | Tap plot to move marker; tap hero or **`[MIN]`** to jump to dip; tap **`[HOLD]`** on SWR Chart |
-| **S21 Through** | Move marker | Capture **THRU** | Menu | Tap plot to move marker; tap hero or **`[PEAK]`** to jump to peak |
-| **Band Scan (HF / V/U)** | Move marker | Open band in Check | Menu | Tap hero to jump to dip; press **V/U** / **HF** to switch ranges |
-| **Cable Check** | Cycle coax preset | Measure | Menu | Tap **COAX / VF** for custom VF keypad; tap **LOSS** for 12-band loss table |
-| **Numeric Keypad** | — | Enter as MHz | Cancel / Back | Tap digits, `.`, `←`, `kHz`, `MHz`, or `RESET` |
-
-Holding the jog wheel up or down accelerates scrolling.
+| **Lists** (Menu, RF Tools, Bands, Settings) | Move selection | Open / Toggle | Back / Menu | Tap row to select/open; tap 4-tab bar on **Bands** |
+| **Antenna Check** | Previous / next band | Cycle MODE | Menu | Tap **TARGET** (keypad); tap **Z** (L-Match); tap mini-graph (**HOLD/ENV/CLR**) |
+| **Tune Mode** | Move frequency | Next step size | Menu | Tap **FREQUENCY** (keypad); tap **Z** (L-Match) |
+| **SWR / Smith / R+jX / LogMag** | Move marker | Next chart | Menu | Tap plot (marker); tap hero/**`[MIN]`** (dip); tap SWR Y-axis (**1–2 zoom**); tap **`[HOLD]`→`[ENV]`→`[CLR]`** |
+| **S21 Through / Phase** | Move marker | Capture **THRU** | Menu | Tap plot (marker); tap **`[PEAK]`** (peak); tap **`[PHS]`/`[MAG]`** (Phase `±180°`) |
+| **Signal Gen (CW)** | Step frequency | Toggle **TX ON/OFF** | Menu (TX OFF) | Tap freq box (keypad); tap **STEP** or **DRIVE** rows |
+| **LCR / SRF Meter** | Move marker | Jump to dip | Menu | Tap reactance plot (marker); press **SRF** to jump to self-resonance |
+| **TDR Fault Graph** | Move cursor | **MEASURE** | Menu | Tap graph (cursor); tap **`[PEAK]`** (fault); tap **`[1x/2x/4x/8x]`** (zoom) |
+| **Xtal Analyzer** | — | Capture **THRU** | Menu | Press **SPAN** to set tight crystal span (e.g., `9.99–10.03 MHz`), **THRU** to zero |
+| **Band Scan (HF / V/U)** | Move marker | Open band in Check | Menu | Tap hero (dip); press **V/U** or **HF** to switch ranges |
+| **Cable Check** | Cycle coax preset | Measure | Menu | Tap hero (open **TDR**); tap **COAX / VF** (custom VF); tap **LOSS** (12-band table) |
 
 ---
 
 ## Installing on Your 2.8" NanoVNA-H
 
-> **Important:** Only flash **`build/H.bin`** onto a **2.8" NanoVNA-H (`STM32F072`)**. If your NanoVNA-H has an SD card slot, remove the SD card when running the `SMITH=1` build (SD card support is disabled to free flash for Smith, R + jX, LogMag, S21, Custom Sweep, and L-Match). Your existing calibrations are preserved as long as you do not run a full-chip erase.
+> **Important:** Only flash **`NorthernStudios-DipStickV2.bin`** (`build/H.bin`) onto a **2.8" NanoVNA-H (`STM32F072`)**. Remove any SD card if your H has an SD slot. Calibrations at `0x08018000` are preserved as long as you do not run a full-chip erase.
 
-Flashing cannot permanently brick a NanoVNA-H: the STM32F072 hardware DFU bootloader in ROM cannot be erased. Still, like any third-party firmware, you install it **at your own risk**.
+### Option A: One-Click WebUSB Browser Flasher (Chrome / Edge, Zero Install)
+Open **[`docs/index.html`](docs/index.html)** (or enable **GitHub Pages → Deploy from branch → `/docs`** in repo Settings to host it at `https://uzzambutt.github.io/NorthernStudios-DipStickV2/`):
+1. Put your NanoVNA-H into DFU mode (hold jog button **in** while switching power on, or `Settings → Firmware` twice).
+2. Click **Connect NanoVNA-H (DFU)** *(on Windows, install WinUSB for `STM32 BOOTLOADER` with [Zadig](https://zadig.akeo.ie/) if prompted)*.
+3. Optionally click **Backup 128 KB (`h-backup.bin`)** to save your existing flash + calibrations.
+4. Load the `.bin` file (or click **Load Latest GitHub Release**) and click **Flash & Verify Firmware**—the flasher validates the STM32F072 vector table, erases only firmware pages below `0x08018000`, verifies every byte, and reboots automatically.
 
-### 1. Enter DFU (Update) Mode
-The screen stays dark when in DFU mode:
-- **From DipStick Lite:** `Menu → Settings → Firmware` (press twice).
-- **From stock NanoVNA-D:** `CONFIG → EXPERT SETTINGS → DFU → RESET AND ENTER DFU`.
-- **Hardware shortcut:** Hold the jog button **in** while switching power on.
-- **USB serial:** Connect over serial and send `reset dfu`.
-
-### 2. Flash with `dfu-util` (Windows / macOS / Linux)
-Check that the unit is detected as `[0483:df11]` *(on Windows, install the WinUSB driver for `STM32 BOOTLOADER` with [Zadig](https://zadig.akeo.ie/) if needed)*:
+### Option B: `dfu-util` (Windows / macOS / Linux)
 ```bash
 dfu-util -l
-```
-Back up your existing 128 KB flash (firmware + settings + calibrations), then flash:
-```bash
 dfu-util -d 0483:df11 -a 0 -s 0x08000000:131072 -U h-backup.bin
 dfu-util -d 0483:df11 -a 0 -s 0x08000000:leave -D build/H.bin
 ```
 
-### 3. Or Flash with STM32CubeProgrammer
-1. Select **USB** → **Connect**.
-2. **Back up:** Device memory tab → Address `0x08000000`, Size `0x20000` (128 KB) → **Read** → **Save as** `h-backup.bin`.
-3. **Program:** Erasing & Programming tab → choose `build/H.bin`, Start address `0x08000000` → **Start Programming**. Leave **"Full chip erase"** unticked to preserve your calibrations, and never modify Option Bytes.
+### Option C: STM32CubeProgrammer
+1. **USB → Connect**.
+2. **Back up:** Address `0x08000000`, Size `0x20000` (128 KB) → **Read** → **Save as** `h-backup.bin`.
+3. **Program:** Select `build/H.bin`, Start address `0x08000000` → **Start Programming** (leave **"Full chip erase"** unticked; never modify Option Bytes).
 
-### 4. After Flashing
-- Power cycle the NanoVNA-H.
-- Check **`Settings → Generator`** matches your board (`Si5351` or `MS5351`), and check **`Settings → Screen`** / **`Jog`** if your unit is mounted upside down.
-- Calibrate the ranges you use (`HF ALL`, `VHF/UHF`, `LoRa/33cm`) with your own OPEN / SHORT / LOAD kit.
-- **Recovery / returning to stock:** Hold the jog button while powering on to enter DFU mode, then flash your `h-backup.bin` or stock NanoVNA-H firmware from [NanoVNA-D releases](https://github.com/DiSlord/NanoVNA-D/releases).
+### After Flashing
+- Power cycle the NanoVNA-H, verify **`Settings → Generator`** (`Si5351` or `MS5351`), and calibrate `HF ALL`, `VHF/UHF`, and `LoRa/33cm` with your OPEN / SHORT / LOAD kit.
+- **Recovery / back to stock:** Hold the jog button while powering on to enter DFU mode and flash `h-backup.bin` or stock [NanoVNA-D](https://github.com/DiSlord/NanoVNA-D/releases).
 
 ---
 
-## Building & Testing from Source (NanoVNA-H)
+## Building, CI & Testing from Source
 
-Requires `arm-none-eabi-gcc` (tested with GCC 13.2.1):
-
+### Local Build (`arm-none-eabi-gcc` 13.2.1)
 ```bash
 git clone -b extended-rf-tools https://github.com/uzzambutt/NorthernStudios-DipStickV2.git
 cd NorthernStudios-DipStickV2
 
-# Build NorthernStudios-DipStickV2 for NanoVNA-H (build/H.bin)
 make clean
 make -j4 TARGET=F072 SMITH=1
-
-# Verify flash/RAM budget & all 15 USB NanoVNA-Saver symbols
 bash tools/check_lite.sh build/H.elf
 ```
 
 ### Memory Footprint (`TARGET=F072 SMITH=1`)
 | Region | Used | Capacity | Free |
 |---|---|---|---|
-| **Flash** (below calibration storage at `0x08018000`) | `98,030` B | `98,304` B (96 KB) | **`274` B** |
-| **RAM** | `15,376` B | `16,384` B (16 KB) | **`1,008` B** |
+| **Flash** (below calibration storage at `0x08018000`) | `98,058` B | `98,304` B (96 KB) | **`246` B** |
+| **RAM** | `15,424` B | `16,384` B (16 KB) | **`960` B** |
 | **USB Symbol Contract** (`tools/check_lite.sh`) | — | — | **`0 problem(s)`** |
 
-### Running the PC Simulator
-You can run the full NanoVNA-H UI and analyzer code on a PC against simulated antennas, coax cables, calibration kits, and a simulated PORT 2 bandpass filter:
+### GitHub Actions Automated Builds & Releases
+[`.github/workflows/release-h.yml`](.github/workflows/release-h.yml) automatically builds `NorthernStudios-DipStickV2.bin`, checks `tools/check_lite.sh`, runs both PC simulators under AddressSanitizer/UBSan, uploads the firmware artifact on every push, and publishes a full **GitHub Release** (`.bin` + `.sha256`) whenever you push a version tag (e.g. `git tag v2.0.0 && git push origin v2.0.0`).
+
+### PC Simulator
 ```bash
 cd tools/sim
 gcc -O2 -Wall -Wextra -DDT_LITE_SMITH -I../.. -I. -o dtl_sim_smith dtl_sim.c -lm
 mkdir -p out_lite && ./dtl_sim_smith
 ```
-Every sweep screen is also verified pixel-for-pixel for flicker-free incremental live redraws.
 
 ---
 
 ## Credits & Licenses
 
 - **License:** [GNU General Public License v3.0 (GPLv3)](LICENSE) — same as upstream DipStick and NanoVNA-D.
+- **Fork Author:** [NorthernStudios (@uzzambutt)](https://github.com/uzzambutt).
 - **Upstream DipStick:** [HamRadioDude/NanoVNA-DipStick](https://github.com/HamRadioDude/NanoVNA-DipStick) and all upstream DipStick contributors.
 - **Base Firmware:** [NanoVNA-D](https://github.com/DiSlord/NanoVNA-D) by DiSlord, based on [NanoVNA](https://github.com/ttrftech/NanoVNA) by edy555 (ttrftech).
 - **Fonts:** Atkinson Hyperlegible by the Braille Institute (SIL Open Font License 1.1) and Ohm glyph from DejaVu Sans; see [`vna_modules/FONTS-LICENSE.md`](vna_modules/FONTS-LICENSE.md).
 - **Original NanoVNA-D documentation:** [`doc/README-NanoVNA-D.md`](doc/README-NanoVNA-D.md).
 
-Not affiliated with RigExpert or any analyzer manufacturer. The NanoVNA outputs a very low-power test signal and must never be connected to an active transmitter.
+Not affiliated with RigExpert or any analyzer manufacturer. The NanoVNA outputs a very low-power signal and must never be connected to an active transmitter.

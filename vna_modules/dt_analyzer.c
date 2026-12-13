@@ -335,6 +335,9 @@ static void prepare_dt_analyzer(uint8_t type, uint8_t update_mask) {
 //------------------------------------------------------------------------------
 // Results for the full-screen interface
 //------------------------------------------------------------------------------
+#ifdef DT_LITE_SMITH
+__attribute__((noinline, used))
+#endif
 void dt_analyze(dt_result_t *out) {
   prepare_dt_analyzer(0, MEASURE_UPD_SWEEP);
   out->flags = dt.flags;

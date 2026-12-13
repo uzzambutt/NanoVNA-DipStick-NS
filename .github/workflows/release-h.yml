@@ -1,0 +1,103 @@
+# NorthernStudios-DipStickV2 (2.8" NanoVNA-H) automated build, simulator test & release workflow.
+# Builds TARGET=F072 SMITH=1, verifies tools/check_lite.sh and both Lite simulators under ASan/UBSan,
+# uploads NorthernStudios-DipStickV2.bin as an artifact, and publishes GitHub Releases on v* tags.
+name: NorthernStudios-DipStickV2 Build & Release
+
+on:
+  push:
+    branches: [extended-rf-tools, main]
+    tags: ['v*']
+  pull_request:
+    branches: [extended-rf-tools, main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-nanovna-h:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install ARM GCC toolchain
+        run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi
+
+      - name: Run NorthernStudios-DipStickV2 simulator (DT_LITE_SMITH + ASan/UBSan)
+        working-directory: tools/sim
+        env:
+          ASAN_OPTIONS: detect_leaks=0
+        run: |
+          gcc -O1 -g -w -DDT_LITE_SMITH -fsanitize=address,undefined -fno-sanitize=object-size -fno-sanitize-recover=undefined -I../.. -I. -o dtl_sim_smith dtl_sim.c -lm
+          mkdir -p out_lite
+          ./dtl_sim_smith | tee sim_smith.log
+          grep -q "ALL PASSED: 0 failure(s)" sim_smith.log
+
+      - name: Run standard DipStick Lite golden regression check (48/48)
+        working-directory: tools/sim
+        env:
+          ASAN_OPTIONS: detect_leaks=0
+        run: |
+          gcc -O1 -g -w -fsanitize=address,undefined -fno-sanitize=object-size -fno-sanitize-recover=undefined -I../.. -I. -o dtl_sim dtl_sim.c -lm
+          mkdir -p out_lite
+          ./dtl_sim --check lite_golden.txt | tee sim_lite.log
+          grep -q "ALL PASSED: 0 failure(s)" sim_lite.log
+
+      - name: Build NorthernStudios-DipStickV2 firmware (TARGET=F072 SMITH=1)
+        run: |
+          make clean
+          make -j"$(nproc)" TARGET=F072 SMITH=1
+          arm-none-eabi-size build/H.elf
+          bash tools/check_lite.sh build/H.elf
+          cp build/H.bin NorthernStudios-DipStickV2.bin
+          sha256sum NorthernStudios-DipStickV2.bin > NorthernStudios-DipStickV2.bin.sha256
+          cat NorthernStudios-DipStickV2.bin.sha256
+
+      - name: Verify standard F072 & debug F072 builds still fit
+        run: |
+          make -j"$(nproc)" TARGET=F072 BUILDDIR=build_std
+          bash tools/check_lite.sh build_std/H.elf
+          make -j"$(nproc)" TARGET=F072 DT_DEBUG=1 BUILDDIR=build_dbg
+          bash tools/check_lite.sh build_dbg/H.elf
+
+      - name: Upload firmware artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NorthernStudios-DipStickV2-firmware
+          path: |
+            NorthernStudios-DipStickV2.bin
+            NorthernStudios-DipStickV2.bin.sha256
+          retention-days: 30
+
+      - name: Publish GitHub Release on tag push
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          SHA=$(awk '{print $1}' NorthernStudios-DipStickV2.bin.sha256)
+          SIZE=$(stat -c %s NorthernStudios-DipStickV2.bin)
+          cat > release_notes.md <<EOF
+          ## NorthernStudios-DipStickV2 ${TAG} (2.8" NanoVNA-H)
+
+          - **Target hardware:** 2.8" NanoVNA-H (\`STM32F072\`, 128 KB flash) only.
+          - **Binary size:** \`${SIZE}\` bytes (fits cleanly below calibration storage at \`0x08018000\`).
+          - **SHA-256:** \`${SHA}\`
+
+          ### Quick Flash (\`dfu-util\`)
+          \`\`\`bash
+          dfu-util -d 0483:df11 -a 0 -s 0x08000000:131072 -U h-backup.bin
+          dfu-util -d 0483:df11 -a 0 -s 0x08000000:leave -D NorthernStudios-DipStickV2.bin
+          \`\`\`
+          Or flash directly in Chrome/Edge via the built-in WebUSB DFU Flasher (\`docs/index.html\`).
+          EOF
+          gh release create "$TAG" \
+            NorthernStudios-DipStickV2.bin \
+            NorthernStudios-DipStickV2.bin.sha256 \
+            --title "NorthernStudios-DipStickV2 ${TAG}" \
+            --notes-file release_notes.md || \
+          gh release upload "$TAG" \
+            NorthernStudios-DipStickV2.bin \
+            NorthernStudios-DipStickV2.bin.sha256 \
+            --clobber

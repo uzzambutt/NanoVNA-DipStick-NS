@@ -91,6 +91,9 @@ int caldata_save(uint32_t id) {
 
 // DipStick: read a slot back after saving. False if flash does not hold what was
 // written (on H4s whose chip reports 128 KB, the upper flash is not guaranteed)
+#ifdef DT_LITE_SMITH
+__attribute__((noinline, used))
+#endif
 bool caldata_verify(uint32_t id) {
   if (id >= SAVEAREA_MAX)
     return false;

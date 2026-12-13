@@ -28,6 +28,16 @@ typedef uint32_t systime_t;
 #define INFINITY_F INFINITY
 #define vna_isinff(x) isinf(x)
 #define vna_sqrtf(x) sqrtf(x)
+#define vna_expf(x) expf(x)
+#define vna_atan2f_deg(y, x) (atan2f((y), (x)) * (180.0f / 3.14159265f))
+#define SWEEP_ENABLE 0x01
+static uint8_t sweep_mode = SWEEP_ENABLE;
+#define SI5351_CLK_DRIVE_STRENGTH_AUTO 0xFF
+static int sim_sg_on; static freq_t sim_sg_freq; static uint8_t sim_sg_pwr;
+static void si5351_disable_output(void) { sim_sg_on = 0; }
+static void si5351_enable_output(void) { sim_sg_on = 1; }
+static int si5351_set_frequency(uint32_t f, uint8_t p) { sim_sg_freq = f; sim_sg_pwr = p; return 0; }
+static void set_power(uint8_t p) { sim_sg_pwr = p; }
 #define MS2ST(ms) ((systime_t)(ms))
 #define __DT_ANALYZER__
 #define __DT_UI__
@@ -192,7 +202,7 @@ static void lcd_bulk(int x, int y, int w, int h) {
 //------------------------------------------------------------------------------
 // Simulated world: an antenna (sum of series-RLC resonances) and the cal parts
 //------------------------------------------------------------------------------
-enum { PART_ANTENNA, PART_OPEN, PART_SHORT, PART_LOAD, PART_NOTHING, PART_CABLE };
+enum { PART_ANTENNA, PART_OPEN, PART_SHORT, PART_LOAD, PART_NOTHING, PART_CABLE, PART_LCR };
 // Cable on PORT 1: length, velocity factor, far end (+1 open, -1 short, 0.1 an antenna), loss k*sqrt(MHz) dB per 10 m
 static double cab_len = 10, cab_vf = 0.78, cab_end = 1, cab_k = 0.05, cab_z0 = 50; static int cab_disp;
 static int attached = PART_ANTENNA;
@@ -221,6 +231,14 @@ static double complex part_gamma(int part, double f) {
         return (zin - 50) / (zin + 50);
       }
       return cab_end * pow(10, -2 * loss_db / 20) * cexp(-I * (4 * M_PI * f * cab_len / (cab_vf * 299792458.0) + extra));
+    }
+    case PART_LCR: {
+      // Realistic 1.2 uH RF inductor (ESR 2.5 ohm) in parallel with 105 pF -> SRF ~14.18 MHz
+      double w = 2 * M_PI * f;
+      double complex zl = 2.5 + I * w * 1.2e-6;
+      double complex yc = I * w * 105e-12;
+      double complex z = 1.0 / (1.0 / zl + yc);
+      return (z - 50.0) / (z + 50.0);
     }
   }
   return antenna_gamma(f);
@@ -289,13 +307,19 @@ static void sim_sweep(void) {
     if (glitch && sweep_points > 50 && (i == 23 || i == 117)) g = -g;   // one-point spikes, as at a generator mode change
     measured[0][i][0] = creal(g); measured[0][i][1] = cimag(g);
     // Simulated PORT 2 (S21): mode 0 = -0.6 dB thru jumper, mode 1 = 14.2 MHz bandpass filter (-1.4 dB passband)
-    double s21_mag = pow(10.0, -0.6 / 20.0);
+    double complex s21 = pow(10.0, -0.6 / 20.0);
     if (sim_s21_mode == 1) {
       double df = (f - 14.20e6) / 180e3;
       double att_db = 1.4 + 20.0 * log10(1.0 + df * df);
-      s21_mag = pow(10.0, -(att_db + 0.6) / 20.0);
+      s21 = pow(10.0, -(att_db + 0.6) / 20.0) * cexp(-I * 2.2 * atan(df));
+    } else if (sim_s21_mode == 2) {
+      // Butterworth-Van Dyke 10.000 MHz quartz crystal in 50 ohm S21 fixture
+      double w = 2 * M_PI * f;
+      double complex zm = 28.0 + I * (w * 12e-3 - 1.0 / (w * 21.1086e-15));
+      double complex zx = 1.0 / (1.0 / zm + I * w * 5.0e-12);
+      s21 = (100.0 / (100.0 + zx)) * pow(10.0, -0.6 / 20.0);
     }
-    measured[1][i][0] = (float)s21_mag; measured[1][i][1] = 0.0f;
+    measured[1][i][0] = (float)creal(s21); measured[1][i][1] = (float)cimag(s21);
   }
 }
 static void cal_collect(int type) {
@@ -625,12 +649,18 @@ int main(int argc, char **argv) {
   res[0].fr = 14.12e6; live_check("logmag, antenna moved");
   tap(120, 40); expect("tap hero on LogMag jumps to MIN dip", L.marker >= 0 && L.marker < sweep_points);
   keyl("CHART"); loop_once(); expect("CHART key cycles LogMag -> SWR", L.view == LV_CHART);
-  // Test Sweep Hold / Ghost Trace + MIN pill on SWR Chart
-  tap(145, 268); loop_once(); expect("HOLD pill captures ghost trace", l_ghost_ok());
+  // Test Sweep Hold / Live Min Envelope + Fine SWR Zoom (1-2) + MIN pill on SWR Chart
+  tap(145, 268); loop_once(); expect("HOLD pill captures ghost trace", l_ghost_ok() && !L.ghost_env);
   res[0].fr = 14.28e6; loop_once(); screen("chart_ghost");
   live_check("chart with ghost trace");
+  tap(145, 268); loop_once(); expect("second tap switches ghost to live MIN envelope", l_ghost_ok() && L.ghost_env);
+  res[0].fr = 14.10e6; loop_once();
   tap(95, 268); expect("MIN pill jumps marker to dip", dt_swr_point(L.marker) <= 1.55f);
-  tap(145, 268); expect("CLR pill clears ghost trace", !l_ghost_ok());
+  tap(145, 268); expect("third tap clears ghost trace", !l_ghost_ok() && !L.ghost_env);
+  tap(10, 140); loop_once(); expect("tap Y-axis toggles Fine SWR Zoom (1-2)", L.swr_zoom == 1);
+  screen("swr_zoom");
+  live_check("swr 1-2 zoom");
+  tap(10, 140); loop_once(); expect("tap Y-axis returns to SWR 1-4", L.swr_zoom == 0);
   keyl("MENU"); expect("MENU goes back to the menu on SWR Chart", L.view == LV_MENU && L.sel == LM_CHART);
   L.sel = LM_RX; push(); loop_once(); expect("R + jX Chart opens from menu", L.view == LV_RX && L.have);
   keyl("MENU"); expect("MENU goes back to the menu on R + jX Chart", L.view == LV_MENU && L.sel == LM_RX);
@@ -1052,6 +1082,10 @@ int main(int argc, char **argv) {
     WAYOUT("Quick Ref",              l_go(LV_REF, 0),                                      "BACK", L.view == LV_SETTINGS && L.sel == SX(LM_QREF));
     WAYOUT("Coax Loss Table",        l_go(LV_CABLE_LOSS, 0),                               "BACK", L.view == LV_CABLE);
     WAYOUT("L-Match Calc",           l_match_open(LV_TOOLS, 14200000, 25, -30),            "BACK", L.view == LV_TOOLS);
+    WAYOUT("Signal Gen",             l_siggen_open(),                                      "MENU", L.view == LV_MENU && L.sel == LM_TOOLS && (sweep_mode & SWEEP_ENABLE));
+    WAYOUT("LCR Meter",              l_go(LV_LCR, 0),                                      "MENU", L.view == LV_MENU && L.sel == LM_TOOLS);
+    WAYOUT("TDR Fault Graph",        l_go(LV_TDR, 0),                                      "MENU", L.view == LV_MENU && L.sel == LM_TOOLS);
+    WAYOUT("Xtal Analyzer",          l_go(LV_XTAL, 0),                                     "MENU", L.view == LV_MENU && L.sel == LM_TOOLS);
 #endif
 #undef WAYOUT
     L.cx_step = 0; l_go(LV_MENU, 0);
@@ -1061,14 +1095,18 @@ int main(int argc, char **argv) {
   {
     // RF Tools submenu
     l_go(LV_MENU, LM_TOOLS); push(); expect("RF Tools open", L.view == LV_TOOLS); screen("rf_tools");
-    // S21 Through: THRU 0 dB normalization + bandpass filter measurement + PEAK jump
+    // S21 Through: THRU 0 dB normalization + bandpass filter BW/Q + PEAK jump + S21 Phase
     sim_s21_mode = 0; l_open_band(5); l_go(LV_S21, 0); loop_once();
     keyl("THRU"); expect("S21 THRU captured", l_s21_ref_valid() && fabsf(l_s21_db(50)) < 0.05f);
     sim_s21_mode = 1; loop_once();
-    tap(125, 268); loop_once();
+    tap(96, 268); loop_once();
     expect("S21 PEAK jumps to filter passband near 14.2 MHz", fabsf((float)getFrequency(L.marker) - 14.20e6f) < 30000.0f && fabsf(l_s21_db(L.marker) + 1.4f) < 0.4f);
     screen("s21_through");
     live_check("s21 through");
+    tap(146, 268); loop_once(); expect("PHS pill toggles S21 Phase trace", L.s21_phase == 1);
+    screen("s21_phase");
+    live_check("s21 phase");
+    tap(146, 268); loop_once(); expect("MAG pill returns to S21 Mag", L.s21_phase == 0);
     sim_s21_mode = 0;
     // Custom Sweep: quick presets + custom keypad start/stop + launch SWEEP
     l_go(LV_CUSTOM, 0); loop_once(); screen("custom_sweep");
@@ -1110,9 +1148,40 @@ int main(int argc, char **argv) {
     tap(120, 114); keyl("PRESET"); expect("PRESET restores coax preset", L.view == LV_CABLE && !l_vf_on());
     slot_used[1] = prev_vu;
     attached = PART_ANTENNA;
-    // Quick Reference Card under Settings
+    // Quick Reference Card under Settings (with Dipole / 1/4-Wave Cut Lengths)
+    l_open_band(5);
     l_go(LV_SETTINGS, SX(LM_QREF)); push(); expect("Quick Ref open", L.view == LV_REF); screen("quick_ref");
     keyl("BACK"); expect("BACK returns to Settings", L.view == LV_SETTINGS && L.sel == SX(LM_QREF));
+    // 13. NorthernStudios DipStick V2 Big RF Instruments (Signal Gen, LCR/SRF, TDR Fault Graph, Xtal Analyzer)
+    printf("13. Big RF Instruments (CW Signal Gen, LCR/SRF, TDR Fault Graph, Xtal Analyzer)\n");
+    // CW Signal Generator
+    l_siggen_open(); expect("Signal Gen starts safely with TX OFF", L.view == LV_SIGGEN && !L.sg_on && !sim_sg_on);
+    tap(120, 115); expect("tap freq box opens CW keypad", L.view == LV_KEYPAD && L.kp_target == LKP_SIGGEN);
+    for (const char *q = "145.5"; *q; q++) l_kp_press(*q);
+    keyl("MHz"); expect("CW freq set to 145.5 MHz", L.view == LV_SIGGEN && L.sg_f == 145500000);
+    keyl("TX ON"); expect("TX ON drives Si5351 at 145.5 MHz", L.sg_on == 1 && sim_sg_on == 1 && sim_sg_freq == 145500000);
+    screen("siggen");
+    keyl("MENU"); expect("leaving Signal Gen turns TX OFF & resumes sweep", L.view == LV_MENU && !L.sg_on && (sweep_mode & SWEEP_ENABLE));
+    // LCR / SRF Meter (simulated 1.2 uH inductor with ~14.18 MHz SRF)
+    attached = PART_LCR; l_open_band(5); l_go(LV_LCR, 0); L.marker = 25; loop_once();
+    expect("LCR / SRF open on 20m", L.view == LV_LCR && L.have);
+    screen("lcr_meter");
+    live_check("lcr meter");
+    keyl("SRF"); loop_once();
+    expect("SRF key jumps marker to self-resonance near 14.18 MHz", fabsf((float)getFrequency(L.marker) - 14.18e6f) < 60000.0f);
+    // TDR Visual Cable Fault Graph (simulated 50 ft RG-58 open coax)
+    attached = PART_CABLE; cab_len = 15.39; cab_vf = 0.66; cab_k = 0.173; cab_end = 1;
+    l_set_coax(0); L.tdr_zoom = 2; l_go(LV_TDR, 0);
+    keyl("MEASURE"); expect("TDR finds ~50 ft open coax reflection peak", L.tdr_ok && fabsf(l_tdr_pk_m * 3.28084f - 50.5f) < 6.0f);
+    screen("tdr_fault");
+    // Quartz Crystal (Xtal) Analyzer (simulated 10.000 MHz BVD crystal on S21)
+    attached = PART_ANTENNA; sim_s21_mode = 0;
+    L.cust_f0 = 9990000; L.cust_f1 = 10035000; l_custom_launch(LV_XTAL); loop_once();
+    keyl("THRU"); sim_s21_mode = 2; loop_once();
+    expect("Xtal Analyzer measures 10.000 MHz crystal Fs/Fp/Q", L.view == LV_XTAL && L.have);
+    screen("xtal_analyzer");
+    live_check("xtal analyzer");
+    sim_s21_mode = 0;
     l_open_band(5); l_go(LV_MENU, 0);
   }
 #endif

@@ -52,7 +52,11 @@ endif
 
 # Enable this if you want link time optimizations (LTO)
 ifeq ($(USE_LTO),)
+ ifeq ($(SMITH),1)
+  USE_LTO = yes
+ else
   USE_LTO = no
+ endif
 endif
 
 # If enabled, this option allows to compile the application in THUMB mode.
@@ -262,6 +266,7 @@ endif
 # DipStick Lite with a Smith chart and no SD card support: make TARGET=F072 SMITH=1
 ifeq ($(SMITH),1)
  UDEFS+= -DDT_LITE_SMITH
+ USE_OPT := $(subst -Os,-Oz,$(USE_OPT)) -fno-jump-tables
 endif
 #Enable if use RTC and need auto select source LSE or LSI
 UDEFS+= -DVNA_AUTO_SELECT_RTC_SOURCE

@@ -32,6 +32,7 @@
 #define OHM    "\x7f"
 #define MDOT   "\x80"
 #define MINUS  "\x81"
+#define DEG    "\x82"
 #define NDASH  "\x83"
 #endif
 
@@ -104,7 +105,8 @@ enum {
   LV_MENU, LV_CHECK, LV_BANDS, LV_TUNE, LV_CHART, LV_CABLE, LV_COAX,
   LV_CAL_SETUP, LV_CAL_STEP, LV_CAL_DONE, LV_ABOUT, LV_HF, LV_SMITH, LV_RX,
   LV_KEYPAD, LV_SETTINGS,
-  LV_TOOLS, LV_LOGMAG, LV_S21, LV_CUSTOM, LV_MATCH, LV_CABLE_LOSS, LV_REF
+  LV_TOOLS, LV_LOGMAG, LV_S21, LV_CUSTOM, LV_MATCH, LV_CABLE_LOSS, LV_REF,
+  LV_SIGGEN, LV_LCR, LV_TDR, LV_XTAL
 };
 // PC link: USB or the board's serial pins, the stock CONNECTION setting. A unit
 // that had it on SERIAL before DipStick went in answers nothing over USB, and
@@ -123,9 +125,10 @@ static const char *const l_menu[LM_COUNT] = {
   "Antenna Check", "Tune Mode", "SWR Chart", "Smith Chart", "R + jX Chart", "Band Scan", "Cable Check", "RF Tools", "Calibrate", "Settings",
   "Theme", "Port Z", "Quick Ref", "Generator", "Screen", "Jog", "Power on", "ITU region", "PC link", "Touch cal", "Firmware", "About"
 };
-enum { LT_LOGMAG, LT_S21, LT_CUSTOM, LT_MATCH, LT_COAX, LT_COUNT };
+enum { LT_LOGMAG, LT_S21, LT_CUSTOM, LT_MATCH, LT_SIGGEN, LT_LCR, LT_TDR, LT_XTAL, LT_COAX, LT_COUNT };
 static const char *const l_tools_menu[LT_COUNT] = {
-  "LogMag (S11 dB)", "S21 Through", "Custom Sweep", "L-Match Calc", "Coax Test"
+  "LogMag (S11 dB)", "S21 Through", "Custom Sweep", "L-Match Calc",
+  "Signal Gen (CW)", "LCR / SRF Meter", "TDR Fault Graph", "Xtal Analyzer", "Coax Test"
 };
 #else
 #define LM_SMITH (-1)
@@ -205,7 +208,7 @@ static void l_set_coax(int c) { L_CFG_PACK = (uint8_t)((L_CFG_PACK & 0xF0) | ((c
 #endif
 
 #define L_KP_LEN   9                       // digits and one point in the number pad
-enum { LKP_TUNE = 0, LKP_TARGET = 1, LKP_CUST_START = 2, LKP_CUST_STOP = 3, LKP_VF = 4 };
+enum { LKP_TUNE = 0, LKP_TARGET = 1, LKP_CUST_START = 2, LKP_CUST_STOP = 3, LKP_VF = 4, LKP_SIGGEN = 5 };
 static const freq_t l_tune_steps[] = {1000, 10000, 100000, 1000000};
 #define L_TUNE_STEPS 4
 
@@ -231,19 +234,24 @@ static struct {
   const char *kp_err;
 #ifdef DT_LITE_SMITH
   uint8_t band_grp, scan_vu, match_from;
-  freq_t cust_f0, cust_f1, match_f;
+  uint8_t swr_zoom, ghost_env, s21_phase;
+  uint8_t sg_on, sg_pwr, tdr_zoom, tdr_ok;
+  freq_t cust_f0, cust_f1, match_f, sg_f;
   float match_r, match_x;
   int16_t cab_tbl[L_LOSS_TBL];           // one-way loss in 0.01 dB (-1 = unmeasured)
 #endif
 } L;
 #ifdef DT_LITE_SMITH
-// Sweep Hold ghost trace (101 B: SWR 1..4 mapped to 1..255) & S21 THRU baseline (202 B: 0.01 dB)
+// Sweep Hold ghost trace (101 B: SWR 1..4 mapped to 1..255), S21 THRU baseline (202 B), TDR trace (81 B)
 static uint8_t l_ghost[SWEEP_POINTS_MAX];
 static freq_t  l_ghost_f0, l_ghost_f1;
 static uint8_t l_ghost_n;
 static int16_t l_s21_ref[SWEEP_POINTS_MAX];
 static freq_t  l_s21_f0, l_s21_f1;
 static uint8_t l_s21_ok;
+#define L_TDR_N 81
+static uint8_t l_tdr[L_TDR_N];
+static float   l_tdr_dmax, l_tdr_pk_m, l_tdr_pk_mag;
 #endif
 
 bool dt_ui_active(void) { return L.active; }
@@ -390,7 +398,11 @@ static int l_width_f(const dt_font_t *f, const char *s) {
 #define L_SWAP(v) ((uint16_t)(((v) >> 8) | ((v) << 8)))
 #define L_RLE_KEEP 16                         // run-length decoders kept between strips
 // Text at x (align: 0 left, 1 centre, 2 right), y = top of the letters
+#ifdef DT_LITE_SMITH
+DT_HOT __attribute__((noinline, used)) int l_text(int x, int y, int align, int size, pixel_t fg, pixel_t bg, const char *s) {
+#else
 DT_HOT static int l_text(int x, int y, int align, int size, pixel_t fg, pixel_t bg, const char *s) {
+#endif
   const dt_font_t *f = l_font(size, s);
   l_box_t bx = l_font_box(f);
   int w = l_width_f(f, s);
@@ -414,7 +426,7 @@ DT_HOT static int l_text(int x, int y, int align, int size, pixel_t fg, pixel_t 
   // Run-length fonts can't jump to a row: each character's decoder (byte,
   // pixel) carries on from where the last strip stopped
   uint16_t rle_i[L_RLE_KEEP], rle_pos[L_RLE_KEEP];
-  if (f->rle) for (int k = 0; k < L_RLE_KEEP; k++) rle_i[k] = rle_pos[k] = 0;
+  if (f->rle == 1) for (int k = 0; k < L_RLE_KEEP; k++) rle_i[k] = rle_pos[k] = 0;
   int rows = SPI_BUFFER_SIZE / w;
   for (int r0 = 0; r0 < bx.h; r0 += rows) {
     int rh = bx.h - r0 < rows ? bx.h - r0 : rows;
@@ -443,6 +455,20 @@ DT_HOT static int l_text(int x, int y, int align, int size, pixel_t fg, pixel_t 
               if (a && (unsigned)(ox + col) < (unsigned)w) line[col] = ramp[a];
             }
           }
+#ifdef DT_LITE_SMITH
+        } else if (f->rle == 2) {
+          // 4 pixels a byte (2-bit, 4-level AA -> ramp[0/5/10/15])
+          for (int row = gr0; row < gr1; row++) {
+            if ((unsigned)(oy + row) >= (unsigned)rh) continue;
+            pixel_t *line = buf + (oy + row) * w + ox;
+            int pos = row * gw;
+            L_COUNT(gw);
+            for (int col = 0; col < gw; col++, pos++) {
+              int a = ((d[pos >> 2] >> (6 - ((pos & 3) << 1))) & 3) * 5;
+              if (a && (unsigned)(ox + col) < (unsigned)w) line[col] = ramp[a];
+            }
+          }
+#endif
         } else {
           // Runs: byte = shade << 4 | (length - 1). Walk them in order, keeping
           // row and column as we go (the H's chip has no divide instruction)
@@ -471,6 +497,15 @@ DT_HOT static int l_text(int x, int y, int align, int size, pixel_t fg, pixel_t 
   }
   return w;
 }
+#if defined(DT_LITE_SMITH) && defined(UI_BOX_W)
+static void dtl_stock_str(int x, int y, const char *s) {
+  for (; *s; y += 13) {
+    l_text(x, y, 0, 1, foreground_color, background_color, s);
+    while (*s && *s != '\n') s++;
+    if (*s == '\n') s++;
+  }
+}
+#endif
 // Compact 4-register-argument drawing helpers (zero stack pushes on Cortex-M0)
 L_NOINLINE static void l_bg(int x, int y, int w, int h) { l_fill(x, y, w, h, T->bg); }
 L_NOINLINE static void l_fp(int x, int y, int w, int h) { l_fill(x, y, w, h, T->panel); }
@@ -593,8 +628,35 @@ static float l_s21_db(int i) {
   if (l_s21_ref_valid()) db -= l_s21_ref[i] * 0.01f;
   return db > 10.0f ? 10.0f : db < -80.0f ? -80.0f : db;
 }
+static float l_s21_phase_deg(int i) {
+  if (i < 0) i = 0;
+  if (i >= sweep_points) i = sweep_points - 1;
+  return vna_atan2f_deg(measured[1][i][1], measured[1][i][0]);
+}
+// Linear-interpolated S21 peak, -3 dB bandwidth (Hz), and Q = f_pk / BW (shared by S21 & Xtal)
+L_NOINLINE static void l_s21_bw_q(int *pk_i, float *pk_db, float *bw_hz, float *q_val) {
+  int n = sweep_points, pi = 0;
+  float pv = -999.0f;
+  for (int i = 0; i < n; i++) { float v = l_s21_db(i); if (v > pv) { pv = v; pi = i; } }
+  *pk_i = pi; *pk_db = pv; *bw_hz = 0.0f; *q_val = 0.0f;
+  if (n < 3 || frequency1 <= frequency0 || pv < -45.0f) return;
+  float thr = pv - 3.0f, fl = -1.0f, fh = -1.0f;
+  float df = (float)(frequency1 - frequency0) / (float)(n - 1);
+  for (int i = pi; i > 0; i--) {
+    float a = l_s21_db(i), b = l_s21_db(i - 1);
+    if (b <= thr && a > b) { fl = (float)frequency0 + ((float)i - (a - thr) / (a - b)) * df; break; }
+  }
+  for (int i = pi; i < n - 1; i++) {
+    float a = l_s21_db(i), b = l_s21_db(i + 1);
+    if (b <= thr && a > b) { fh = (float)frequency0 + ((float)i + (a - thr) / (a - b)) * df; break; }
+  }
+  if (fl > 0.0f && fh > fl) {
+    *bw_hz = fh - fl;
+    if (*bw_hz > 1.0f) *q_val = (float)getFrequency(pi) / *bw_hz;
+  }
+}
 // Jump marker to lowest SWR dip (or peak S21 transmission)
-static void l_jump_min(void) {
+L_NOINLINE static void l_jump_min(void) {
   int n = sweep_points, best = 0;
   if (!L.have || n < 2) return;
   if (L.view == LV_S21) {
@@ -610,17 +672,27 @@ static void l_jump_min(void) {
 static bool l_ghost_ok(void) {
   return l_ghost_n && l_ghost_n == (uint8_t)sweep_points && l_ghost_f0 == frequency0 && l_ghost_f1 == frequency1;
 }
-static void l_ghost_toggle(void) {
-  if (l_ghost_ok()) { l_ghost_n = 0; L.dirty = true; return; }
+static uint8_t l_ghost_q(float v) {
+  if (!(v < 4.0f)) v = 4.0f;
+  if (v < 1.0f) v = 1.0f;
+  return (uint8_t)(1 + (int)((v - 1.0f) / 3.0f * 254.0f));
+}
+static void l_ghost_update_env(void) {
+  if (!L.ghost_env || !l_ghost_ok()) return;
+  for (int i = 0; i < l_ghost_n; i++) {
+    uint8_t q = l_ghost_q(dt_swr_point(i));
+    if (q < l_ghost[i]) l_ghost[i] = q;
+  }
+}
+L_NOINLINE static void l_ghost_toggle(void) {
+  if (l_ghost_ok()) {
+    if (!L.ghost_env) { L.ghost_env = 1; L.dirty = true; return; }
+    l_ghost_n = 0; L.ghost_env = 0; L.dirty = true; return;
+  }
   if (!L.have || sweep_points < 2) return;
   int n = sweep_points;
-  for (int i = 0; i < n; i++) {
-    float v = dt_swr_point(i);
-    if (!(v < 4.0f)) v = 4.0f;
-    if (v < 1.0f) v = 1.0f;
-    l_ghost[i] = (uint8_t)(1 + (int)((v - 1.0f) / 3.0f * 254.0f));
-  }
-  l_ghost_f0 = frequency0; l_ghost_f1 = frequency1; l_ghost_n = (uint8_t)n;
+  for (int i = 0; i < n; i++) l_ghost[i] = l_ghost_q(dt_swr_point(i));
+  l_ghost_f0 = frequency0; l_ghost_f1 = frequency1; l_ghost_n = (uint8_t)n; L.ghost_env = 0;
   L.dirty = true;
 }
 // Compact tappable footer pill button
@@ -681,7 +753,11 @@ L_NOINLINE static void l_title_c(const char *t, const char *right, pixel_t rc) {
   if (!l_live) {
     l_bg(0, 0, L_W, L_BAR_H - 1);
     l_fa(0, 0, 24, L_BAR_H - 1);
+#ifdef DT_LITE_SMITH
+    l_text(12, 5, 1, 1, T->on_accent, T->accent, "NS");
+#else
     l_text(12, 5, 1, 1, T->on_accent, T->accent, "DT");
+#endif
     int tw = l_t1(28, 5, T->accent_text, t);
     l_fill(28 + tw + 5, 0, 1, L_BAR_H - 1, T->border);
     l_hline(L_BAR_H - 1, T->border);
@@ -836,6 +912,7 @@ static void l_kp_enter(uint32_t unit) {
 #ifdef DT_LITE_SMITH
   uint8_t back = L.kp_target == LKP_TARGET ? LV_CHECK :
                  L.kp_target == LKP_VF ? LV_CABLE :
+                 L.kp_target == LKP_SIGGEN ? LV_SIGGEN :
                  (L.kp_target == LKP_CUST_START || L.kp_target == LKP_CUST_STOP) ? LV_CUSTOM : LV_TUNE;
   if (L.kp_target == LKP_VF) {
     if (!L.kp[0]) { l_go(LV_CABLE, 0); return; }
@@ -870,6 +947,13 @@ static void l_kp_enter(uint32_t unit) {
     if (f <= L.cust_f0) { L.kp_err = "Must be above START"; L.live = true; return; }
     L.cust_f1 = f;
     l_go(LV_CUSTOM, 0);
+    return;
+  }
+  if (L.kp_target == LKP_SIGGEN) {
+    L.sg_f = f;
+    while (L.tune_step > 0 && l_tune_steps[L.tune_step] > f / 10) L.tune_step--;
+    l_go(LV_SIGGEN, 0);
+    if (L.sg_on) { sweep_mode &= ~SWEEP_ENABLE; si5351_enable_output(); si5351_set_frequency(L.sg_f, L.sg_pwr); }
     return;
   }
 #endif
@@ -991,7 +1075,11 @@ static uint8_t l_cal_check(uint8_t step) {
   return 0;
 }
 
+#ifdef DT_LITE_SMITH
+__attribute__((noinline, used)) void l_render(void);
+#else
 static void l_render(void);
+#endif
 
 static void l_cal_begin(uint8_t r) {
   L.cal_range = r;
@@ -1101,13 +1189,13 @@ static void l_open_bands_at(int b) {
   l_go(LV_BANDS, (uint8_t)(b - l_band_grps[L.band_grp].first));
 }
 // Custom Sweep launcher: applies [L.cust_f0, L.cust_f1] with best matching cal slot
-static void l_custom_init(void) {
+L_NOINLINE static void l_custom_init(void) {
   if (!L.cust_f0 || L.cust_f1 <= L.cust_f0) {
     L.cust_f0 = frequency0 >= 10000 && frequency1 > frequency0 ? frequency0 : 14000000;
     L.cust_f1 = frequency1 > L.cust_f0 ? frequency1 : 14350000;
   }
 }
-static void l_custom_launch(uint8_t view) {
+L_NOINLINE static void l_custom_launch(uint8_t view) {
   l_custom_init();
   dt_band = -1;
   int s = dt_cal_slot_for(L.cust_f0, L.cust_f1);
@@ -1123,7 +1211,7 @@ static void l_custom_launch(uint8_t view) {
   l_go(view, 0);
 }
 // S21 Through 0 dB normalization: stores current raw PORT 2 response as baseline
-static void l_s21_capture_thru(void) {
+L_NOINLINE static void l_s21_capture_thru(void) {
   l_busy();
   int n = sweep_points;
   if (n > SWEEP_POINTS_MAX) n = SWEEP_POINTS_MAX;
@@ -1136,12 +1224,81 @@ static void l_s21_capture_thru(void) {
   L.have = true;
   L.dirty = true;
 }
-static void l_match_open(uint8_t from, freq_t f, float r, float x) {
+L_NOINLINE static void l_match_open(uint8_t from, freq_t f, float r, float x) {
   L.match_from = from;
   L.match_f = f ? f : 14200000;
   L.match_r = r;
   L.match_x = x;
   l_go(LV_MATCH, 0);
+}
+// CW RF Signal Generator on PORT 1 (Si5351 output, safe TX OFF default on entry)
+L_NOINLINE static void l_siggen_apply(void) {
+  sweep_mode &= ~SWEEP_ENABLE;
+  if (L.sg_on) {
+    si5351_enable_output();
+    si5351_set_frequency(L.sg_f, L.sg_pwr);
+  } else {
+    si5351_disable_output();
+  }
+}
+static void l_siggen_open(void) {
+  if (!L.sg_f) L.sg_f = dt_target_freq ? dt_target_freq : (L.tune_f ? L.tune_f : 14200000);
+  if (L.sg_pwr > 3) L.sg_pwr = 1;                // default 4 mA
+  L.sg_on = 0;                                   // always start with RF OFF
+  l_siggen_apply();
+  l_go(LV_SIGGEN, 0);
+}
+static void l_siggen_leave(void) {
+  L.sg_on = 0;
+  si5351_enable_output();
+  set_power(SI5351_CLK_DRIVE_STRENGTH_AUTO);
+  sweep_mode |= SWEEP_ENABLE;
+  if (dt_band >= 0) dt_select_band(dt_band);
+}
+// Visual Cable Fault Graph (Hann-windowed inverse DFT of S11 across distance 0..D_max)
+L_NOINLINE static void l_tdr_measure(void) {
+  l_busy();
+  int s = dt_cal_slot_for(3000000, 28000000);
+  if (s < 0) s = dt_cal_slot_for(50000000, 200000000);
+  if (s < 0) { L.tdr_ok = 0; L.dirty = true; return; }
+  load_properties(s);
+  dt_sweep_now(cal_frequency0, cal_frequency1, SWEEP_POINTS_MAX);
+  int n = sweep_points;
+  float df = (float)(cal_frequency1 - cal_frequency0) / (float)(n - 1);
+  float vf = l_cur_vf();
+  int div = 1 << (L.tdr_zoom & 3);               // 1x, 2x, 4x, 8x zoom
+  l_tdr_dmax = 299792458.0f * vf / (2.0f * df * (float)div);
+  float sum_w = 0.5f * (float)(n - 1);
+  // Precompute Hann-weighted reflection samples on stack? Even smaller: compute weight via recurrence!
+  float hw_s, hw_c;
+  vna_sincosf(1.0f / (float)(n - 1), &hw_s, &hw_c);
+  float pk_m = 0.0f, pk_mag = 0.0f;
+  int pk_k = 3;
+  for (int k = 0; k < L_TDR_N; k++) {
+    float ds, dc;
+    vna_sincosf((float)k / ((float)(L_TDR_N - 1) * (float)div), &ds, &dc);
+    float cr = 1.0f, ci = 0.0f, wc = 1.0f, ws = 0.0f, re = 0.0f, im = 0.0f;
+    for (int i = 0; i < n; i++) {
+      float w = 0.5f * (1.0f - wc);
+      float gr = measured[0][i][0], gi = measured[0][i][1];
+      re += w * (gr * cr - gi * ci);
+      im += w * (gr * ci + gi * cr);
+      float ncr = cr * dc - ci * ds, nci = cr * ds + ci * dc;
+      cr = ncr; ci = nci;
+      float nwc = wc * hw_c - ws * hw_s, nws = wc * hw_s + ws * hw_c;
+      wc = nwc; ws = nws;
+    }
+    float mag = vna_sqrtf(re * re + im * im) / sum_w;
+    if (mag > 1.0f) mag = 1.0f;
+    l_tdr[k] = (uint8_t)(mag * 255.0f + 0.5f);
+    if (k >= 3 && mag > pk_mag) { pk_mag = mag; pk_k = k; }
+  }
+  pk_m = (float)pk_k * l_tdr_dmax / (float)(L_TDR_N - 1);
+  l_tdr_pk_m = pk_m; l_tdr_pk_mag = pk_mag;
+  L.marker = (int16_t)pk_k;
+  L.tdr_ok = 1;
+  if (dt_band >= 0) dt_select_band(dt_band);
+  L.dirty = true;
 }
 #endif
 
@@ -1238,7 +1395,7 @@ static const char *l_menu_value(int i) {
     if (l_vf_on()) { plot_printf(vfb, sizeof vfb, "VF 0.%02d", l_vf_hh()); return vfb; }
     return l_coax[L_CFG_COAX].name;
   }
-  if (i == LM_TOOLS) return "S21, Match";
+  if (i == LM_TOOLS) return "S21,CW,TDR";
   if (i == LM_REFZ)  return (L_CFG_FLAGS & DT_FLAG_Z75) ? "75 " OHM : "50 " OHM;
   if (i == LM_QREF)  return "SWR table";
 #else
@@ -1267,6 +1424,10 @@ static const char *l_tools_value(int i) {
   if (i == LT_S21)    return "PORT 1>2";
   if (i == LT_CUSTOM) return "start-stop";
   if (i == LT_MATCH)  return (L_CFG_FLAGS & DT_FLAG_Z75) ? "75 " OHM : "50 " OHM;
+  if (i == LT_SIGGEN) return "PORT 1 CW";
+  if (i == LT_LCR)    return "L,C,Q,SRF";
+  if (i == LT_TDR)    return "dist plot";
+  if (i == LT_XTAL)   return "Fs,Fp,Q";
   if (i == LT_COAX)   return "Z0, VF";
   return NULL;
 }
@@ -1699,9 +1860,10 @@ static void l_tune_screen(void) {
   l_keys_plain("MENU", "STEP", "-", "+");
 }
 
-static void l_chart_screen(void) {
+L_NOINLINE static void l_chart_screen(void) {
 #ifdef DT_LITE_SMITH
-  l_title("SWR CHART", dt_band >= 0 ? dt_bands[dt_band].name : "CUSTOM");
+  bool zm = L.swr_zoom != 0;
+  l_title(zm ? "SWR 1-2" : "SWR CHART", dt_band >= 0 ? dt_bands[dt_band].name : "CUSTOM");
 #else
   l_title("SWR CHART", dt_band >= 0 ? dt_bands[dt_band].name : NULL);
 #endif
@@ -1712,7 +1874,26 @@ static void l_chart_screen(void) {
   l_chart_hero(L.marker);
   int gx = L_CHART_X, gy = 72, gw = L_CHART_W, gh = 188;
   int16_t grid[4]; pixel_t gcol[4];
-  l_swr_grid(gy, gh, grid, gcol);
+  int ng = 4, dash_y;
+  float top = 4.0f;
+#ifdef DT_LITE_SMITH
+  if (zm) {
+    top = 2.0f; ng = 3;
+    grid[0] = (int16_t)(gy + gh - 2);             gcol[0] = T->rule;
+    grid[1] = (int16_t)(gy + gh - 2 - (gh - 3) / 2); gcol[1] = T->good;
+    grid[2] = (int16_t)(gy + 1);                  gcol[2] = T->two_line;
+    dash_y = grid[1];
+    if (!l_live) {
+      l_tr1(L_CHART_X - 3, grid[0] - 5, T->muted, "1");
+      l_tr1(L_CHART_X - 3, grid[1] - 5, T->good, "1.5");
+      l_tr1(L_CHART_X - 3, grid[2] - 5, T->accent_text, "2");
+    }
+  } else
+#endif
+  {
+    l_swr_grid(gy, gh, grid, gcol);
+    dash_y = grid[1];
+  }
 #ifdef DT_LITE_SMITH
   if (!l_live && frequency1 > frequency0) {
     char b[16];
@@ -1721,7 +1902,8 @@ static void l_chart_screen(void) {
     plot_printf(b, sizeof b, "%.3f", (float)frequency1 / 1e6f);
     l_tr1(gx + gw, gy + gh + 4, T->muted, b);
     l_pill(76, gy + gh + 2, 42, 16, "MIN", false);
-    l_pill(122, gy + gh + 2, 48, 16, l_ghost_ok() ? "CLR" : "HOLD", l_ghost_ok());
+    const char *hl = !l_ghost_ok() ? "HOLD" : L.ghost_env ? "CLR" : "ENV";
+    l_pill(122, gy + gh + 2, 48, 16, hl, l_ghost_ok());
   }
 #else
   l_mhz_axis(gx, gy + gh + 4, gw);
@@ -1730,9 +1912,9 @@ static void l_chart_screen(void) {
   l_band_span(gx, gw, &bx0, &bx1);
   if (L.have && n > 1) {
     int mkx = gx + 1 + L.marker * (gw - 4) / (n - 1);
-    l_curve(gx + 1, gy + 1, gw - 2, gh - 2, 4.0f, grid, gcol, 4, grid[1], bx0, bx1, -1, mkx);
+    l_curve(gx + 1, gy + 1, gw - 2, gh - 2, top, grid, gcol, ng, dash_y, bx0, bx1, -1, mkx);
   } else if (!l_live) {
-    for (int k = 0; k < 4; k++) l_fill(gx + 1, grid[k], gw - 2, 1, gcol[k]);
+    for (int k = 0; k < ng; k++) l_fill(gx + 1, grid[k], gw - 2, 1, gcol[k]);
   }
   l_fr1(gx, gy, gw, gh);
 #ifdef DT_LITE_SMITH
@@ -1956,15 +2138,14 @@ static void l_rx_screen(void) {
 }
 
 //------------------------------------------------------------------------------
-// Shared strip-by-strip dB curve renderer (used by LogMag S11 and S21 Through)
-//------------------------------------------------------------------------------
-static void l_db_curve(int gx, int gy, int gw, int gh, float db_min, float dash_db,
-                       int bx0, int bx1, int mkx, bool is_s21) {
+// Shared strip-by-strip dB / Phase curve renderer (mode: 0=LogMag S11, 1=S21 Mag, 2=S21 Phase +/-180)
+L_NOINLINE static void l_db_curve(int gx, int gy, int gw, int gh, float db_min, float dash_db,
+                                  int bx0, int bx1, int mkx, uint8_t mode) {
   int n = sweep_points, py = -1;
   if (n < 2) return;
   int16_t grid[5];
   for (int k = 0; k < 5; k++) grid[k] = (int16_t)(gy + 1 + k * (gh - 3) / 4);
-  int dash_y = gy + 1 + (int)((-dash_db) / (-db_min) * (gh - 3));
+  int dash_y = mode == 2 ? grid[2] : gy + 1 + (int)((-dash_db) / (-db_min) * (gh - 3));
   int span = gw - 2, den = n - 1, x = gx, xr = 0;
   for (int i = 0; i < n; i++) {
     int nx = x, nxr = xr + span;
@@ -1978,11 +2159,20 @@ static void l_db_curve(int gx, int gy, int gw, int gh, float db_min, float dash_
       if (bx1 > bx0 && (col == bx0 || col == bx1)) l_fill(col, gy, 1, gh, T->accent);
       if (mkx == col) l_fill(col, gy, 1, gh, T->strong);
     }
-    float db = is_s21 ? l_s21_db(i) : l_s11_db(i);
-    if (db > 0.0f) db = 0.0f;
-    if (db < db_min) db = db_min;
-    int y = gy + 1 + (int)((-db) / (-db_min) * (gh - 3));
+    int y;
+    if (mode == 2) {
+      float deg = l_s21_phase_deg(i);
+      if (deg > 180.0f) deg = 180.0f;
+      if (deg < -180.0f) deg = -180.0f;
+      y = gy + 1 + (int)((180.0f - deg) / 360.0f * (gh - 3));
+    } else {
+      float db = mode == 1 ? l_s21_db(i) : l_s11_db(i);
+      if (db > 0.0f) db = 0.0f;
+      if (db < db_min) db = db_min;
+      y = gy + 1 + (int)((-db) / (-db_min) * (gh - 3));
+    }
     int y0 = py < 0 ? y : (py < y ? py : y), y1 = py < 0 ? y : (py > y ? py : y);
+    if (mode == 2 && py >= 0 && (y1 - y0) > gh / 2) { y0 = y; y1 = y; }  // avoid wrap spike +/-180
     int tw = xe - x;
     if (tw < 2) tw = 2;
     if (x + tw > gx + gw) tw = gx + gw - x;
@@ -1995,7 +2185,7 @@ static void l_db_curve(int gx, int gy, int gw, int gh, float db_min, float dash_
 //------------------------------------------------------------------------------
 // Return Loss (S11 LogMag dB, 0 to -40 dB)
 //------------------------------------------------------------------------------
-static void l_logmag_screen(void) {
+L_NOINLINE static void l_logmag_screen(void) {
   char b[16];
   l_title("LOGMAG S11", dt_band >= 0 ? dt_bands[dt_band].name : "CUSTOM");
   if (!l_live) l_clr();
@@ -2020,7 +2210,7 @@ static void l_logmag_screen(void) {
   l_band_span(gx, gw, &bx0, &bx1);
   if (L.have && n > 1) {
     int mkx = gx + 1 + L.marker * (gw - 4) / (n - 1);
-    l_db_curve(gx + 1, gy + 1, gw - 2, gh - 2, -40.0f, -10.0f, bx0, bx1, mkx, false);
+    l_db_curve(gx + 1, gy + 1, gw - 2, gh - 2, -40.0f, -10.0f, bx0, bx1, mkx, 0);
   } else if (!l_live) {
     for (int k = 0; k < 5; k++) l_fill(gx + 1, gy + 2 + k * (gh - 5) / 4, gw - 2, 1, T->rule);
   }
@@ -2029,53 +2219,70 @@ static void l_logmag_screen(void) {
 }
 
 //------------------------------------------------------------------------------
-// PORT 2 (S21) Through / Filter / Balun / Coax Insertion Loss (0 to -60 dB)
+// PORT 2 (S21) Through / Filter / Balun / Coax Loss (0..-60 dB + BW/Q + Phase)
 //------------------------------------------------------------------------------
-static void l_s21_screen(void) {
+L_NOINLINE static void l_s21_screen(void) {
   char b[32];
-  l_title("S21 THROUGH", dt_band >= 0 ? dt_bands[dt_band].name : "CUSTOM");
+  bool phs = L.s21_phase != 0;
+  l_title(phs ? "S21 PHASE" : "S21 THROUGH", dt_band >= 0 ? dt_bands[dt_band].name : "CUSTOM");
   if (!l_live) {
     l_clr();
     l_hero(46);
-    l_tp1(138, L_BAR_H + 10, T->muted, "S21");
+    l_tp1(136, L_BAR_H + 10, T->muted, phs ? "DEG" : "S21");
   }
   int n = sweep_points;
   if (L.marker < 0) L.marker = 0;
   if (L.marker >= n) L.marker = n - 1;
   if (!L.have || n < 2) {
     l_tf4(L_XY(8, L_BAR_H + 4),       L_TF(0, 2, 126, 1), T->muted, "Sweeping...");
-    l_tf4(L_XY(L_W - 8, L_BAR_H + 4), L_TF(2, 2, 72, 1),  T->muted, "-");
+    l_tf4(L_XY(L_W - 8, L_BAR_H + 4), L_TF(2, 2, 74, 1),  T->muted, "-");
     l_tf4(L_XY(8, L_BAR_H + 29),      L_TF(0, 1, L_W - 16, 1), T->muted, "Connect PORT 1 -> PORT 2");
   } else {
-    float db = l_s21_db(L.marker), pk = -999.0f;
-    for (int i = 0; i < n; i++) { float v = l_s21_db(i); if (v > pk) pk = v; }
+    int pki = 0; float pk = -999.0f, bw = 0.0f, qv = 0.0f;
+    l_s21_bw_q(&pki, &pk, &bw, &qv);
+    float db = l_s21_db(L.marker);
     l_fmt_mhz(b, sizeof b, getFrequency(L.marker));
     l_tf4(L_XY(8, L_BAR_H + 4), L_TF(0, 2, 126, 1), T->strong, b);
-    plot_printf(b, sizeof b, "%.1f dB", db);
-    l_tf4(L_XY(L_W - 8, L_BAR_H + 4), L_TF(2, 2, 72, 1), db >= -3.0f ? T->good : db >= -20.0f ? T->text : T->warn, b);
-    plot_printf(b, sizeof b, "Peak %.1f dB", pk);
-    l_tf4(L_XY(8, L_BAR_H + 29), L_TF(0, 1, 118, 1), T->text, b);
-    bool ref = l_s21_ref_valid();
-    l_tf4(L_XY(L_W - 8, L_BAR_H + 29), L_TF(2, 1, 100, 1), ref ? T->good : T->muted, ref ? "THRU 0 dB" : "RAW (press THRU)");
+    if (phs) {
+      float deg = l_s21_phase_deg(L.marker);
+      plot_printf(b, sizeof b, "%+.1f", deg);
+      l_tf4(L_XY(L_W - 8, L_BAR_H + 4), L_TF(2, 2, 74, 1), T->accent_text, b);
+      plot_printf(b, sizeof b, "S21 %.1f dB", db);
+      l_tf4(L_XY(8, L_BAR_H + 29), L_TF(0, 1, 120, 1), T->text, b);
+      l_tf4(L_XY(L_W - 8, L_BAR_H + 29), L_TF(2, 1, 98, 1), T->muted, "PHASE +-180" DEG);
+    } else {
+      plot_printf(b, sizeof b, "%.1f dB", db);
+      l_tf4(L_XY(L_W - 8, L_BAR_H + 4), L_TF(2, 2, 74, 1), db >= -3.0f ? T->good : db >= -20.0f ? T->text : T->warn, b);
+      if (bw > 0.0f) {
+        if (bw >= 1e6f) plot_printf(b, sizeof b, "BW %.2fM Q%.0f", bw / 1e6f, qv);
+        else            plot_printf(b, sizeof b, "BW %.0fk Q%.0f", bw / 1e3f, qv);
+      } else plot_printf(b, sizeof b, "Peak %.1f dB", pk);
+      l_tf4(L_XY(8, L_BAR_H + 29), L_TF(0, 1, 126, 1), T->text, b);
+      bool ref = l_s21_ref_valid();
+      l_tf4(L_XY(L_W - 8, L_BAR_H + 29), L_TF(2, 1, 94, 1), ref ? T->good : T->muted, ref ? "THRU 0 dB" : "RAW (THRU)");
+    }
   }
-  int gx = 26, gy = 72, gw = L_W - 34, gh = 188;
+  int gx = phs ? 30 : 26, gy = 72, gw = L_W - gx - 8, gh = 188;
   if (!l_live) {
-    static const char *const lbl[5] = {"0", "-15", "-30", "-45", "-60"};
+    static const char *const mlbl[5] = {"0", "-15", "-30", "-45", "-60"};
+    static const char *const plbl[5] = {"+180", "+90", "0", "-90", "-180"};
+    const char *const *lbl = phs ? plbl : mlbl;
     for (int k = 0; k < 5; k++)
-      l_tr1(gx - 3, gy + 1 + k * (gh - 3) / 4 - 5, T->muted, lbl[k]);
+      l_tr1(gx - 3, gy + 1 + k * (gh - 3) / 4 - 5, (phs && k == 2) ? T->two_line : T->muted, lbl[k]);
     if (frequency1 > frequency0) {
       plot_printf(b, sizeof b, "%.3f", (float)frequency0 / 1e6f);
       l_t1(gx, gy + gh + 4, T->muted, b);
       plot_printf(b, sizeof b, "%.3f", (float)frequency1 / 1e6f);
       l_tr1(gx + gw, gy + gh + 4, T->muted, b);
-      l_pill(104, gy + gh + 2, 46, 16, "PEAK", false);
+      l_pill(76, gy + gh + 2, 44, 16, "PEAK", false);
+      l_pill(124, gy + gh + 2, 46, 16, phs ? "MAG" : "PHS", phs);
     }
   }
   int bx0, bx1;
   l_band_span(gx, gw, &bx0, &bx1);
   if (L.have && n > 1) {
     int mkx = gx + 1 + L.marker * (gw - 4) / (n - 1);
-    l_db_curve(gx + 1, gy + 1, gw - 2, gh - 2, -60.0f, -3.0f, bx0, bx1, mkx, true);
+    l_db_curve(gx + 1, gy + 1, gw - 2, gh - 2, -60.0f, -3.0f, bx0, bx1, mkx, phs ? 2 : 1);
   } else if (!l_live) {
     for (int k = 0; k < 5; k++) l_fill(gx + 1, gy + 2 + k * (gh - 5) / 4, gw - 2, 1, T->rule);
   }
@@ -2224,35 +2431,313 @@ static void l_cable_loss_screen(void) {
 }
 
 //------------------------------------------------------------------------------
-// Quick Reference Card (SWR <-> Return Loss <-> Forward / Reflected Power %)
+// Quick Reference Card (SWR <-> RL <-> Power % + Dipole / 1/4-Wave Cut Lengths)
 //------------------------------------------------------------------------------
-static void l_ref_screen(void) {
+L_NOINLINE static void l_ref_screen(void) {
   static const uint8_t swr10[9] = {11, 12, 13, 15, 20, 25, 30, 50, 100};
-  char b[16];
+  char b[32];
   l_title0("QUICK REF");
   l_clr();
-  l_fp(0, L_BAR_H, L_W, 18);
+  l_fp(0, L_BAR_H, L_W, 17);
   l_tp1(10, L_BAR_H + 3, T->muted, "SWR");
   l_text(106, L_BAR_H + 3, 2, 1, T->muted, T->panel, "RL");
   l_text(172, L_BAR_H + 3, 2, 1, T->muted, T->panel, "FWD");
   l_text(L_W - 10, L_BAR_H + 3, 2, 1, T->muted, T->panel, "REFL");
-  l_hline(L_BAR_H + 18, T->border);
+  l_hline(L_BAR_H + 17, T->border);
   for (int i = 0; i < 9; i++) {
-    int y = L_BAR_H + 20 + i * 22;
+    int y = L_BAR_H + 18 + i * 19;
     float s = swr10[i] * 0.1f, fwd = l_fwd_pct(s);
     pixel_t c = l_swr_color(s);
     if (swr10[i] >= 100) strcpy(b, "10:1"); else plot_printf(b, sizeof b, "%d.%d:1", swr10[i] / 10, swr10[i] % 10);
-    l_t1(10, y + 4, c, b);
+    l_t1(10, y + 3, c, b);
     l_fmt_rl(b, sizeof b, "", s);
-    l_tr1(106, y + 4, T->text, b);
+    l_tr1(106, y + 3, T->text, b);
     plot_printf(b, sizeof b, "%.1f%%", fwd);
-    l_tr1(172, y + 4, c, b);
+    l_tr1(172, y + 3, c, b);
     plot_printf(b, sizeof b, "%.1f%%", 100.0f - fwd);
-    l_tr1(L_W - 10, y + 4, T->muted, b);
-    l_hline(y + 21, T->rule);
+    l_tr1(L_W - 10, y + 3, T->muted, b);
+    l_hline(y + 18, T->rule);
   }
-  l_lines(10, 246, T->muted, 14, "<= 1.5:1 great " MDOT " <= 2.0:1 safe\n> 3.0:1 check antenna or coax");
+  // Dipole (468/f ft) & 1/4-wave vertical (234/f ft) cut-length helper for active frequency
+  freq_t f = dt_target_freq ? dt_target_freq : (frequency0 && frequency1 > frequency0 ? frequency0 / 2 + frequency1 / 2 : 14200000);
+  float fm = (float)f / 1e6f;
+  float dip_ft = 468.0f / fm, dip_m = dip_ft / 3.28084f;
+  int cy = 212;
+  l_fp(6, cy, L_W - 12, 65);
+  l_fr1(6, cy, L_W - 12, 65);
+  l_fa(6, cy, 4, 65);
+  plot_printf(b, sizeof b, "CUT LENGTH @ %.3f MHz", fm);
+  l_tp1(14, cy + 4, T->accent_text, b);
+  l_tp1(14, cy + 19, T->muted, "1/2 Dipole");
+  plot_printf(b, sizeof b, "%.1f ft (%.2f m)", dip_ft, dip_m);
+  l_text(L_W - 12, cy + 19, 2, 1, T->strong, T->panel, b);
+  l_tp1(14, cy + 34, T->muted, "1/4 Vert / Leg");
+  plot_printf(b, sizeof b, "%.1f ft (%.2f m)", dip_ft * 0.5f, dip_m * 0.5f);
+  l_text(L_W - 12, cy + 34, 2, 1, T->good, T->panel, b);
+  l_tp1(14, cy + 49, T->muted, "Wire VF 0.95 (468/f ft)");
   l_keys("BACK", NULL, NULL, NULL);
+}
+
+//------------------------------------------------------------------------------
+// CW RF Signal Generator (50 kHz - 900 MHz on PORT 1 via Si5351)
+//------------------------------------------------------------------------------
+L_NOINLINE static void l_siggen_screen(void) {
+  static const char *const st_lbl[L_TUNE_STEPS] = {"1 kHz", "10 kHz", "100 kHz", "1 MHz"};
+  char b[32];
+  l_title("SIGNAL GEN", L.sg_on ? "TX ON" : "OFF");
+  l_clr();
+  l_hero(60);
+  l_tp1(10, L_BAR_H + 5, T->muted, "PORT 1 CW OUTPUT");
+  l_text(10, L_BAR_H + 24, 0, 2, L.sg_on ? T->good : T->warn, T->panel, L.sg_on ? "TX ON" : "TX OFF");
+  plot_printf(b, sizeof b, "%u mA", (unsigned)(2 + (L.sg_pwr & 3) * 2));
+  l_text(L_W - 10, L_BAR_H + 28, 2, 2, L.sg_on ? T->accent_text : T->muted, T->panel, b);
+  // Tappable outlined frequency box (y = 88..134)
+  l_t1(10, 88, T->muted, "FREQUENCY (TAP)");
+  l_fp(8, 102, L_W - 16, 30);
+  l_frame(8, 102, L_W - 16, 30, 1, T->accent);
+  l_fmt_mhz(b, sizeof b, L.sg_f);
+  l_text(L_W / 2, 107, 1, 2, T->strong, T->panel, b);
+  // Status rows (y = 140..204)
+  l_row(140, "STEP", st_lbl[L.tune_step % L_TUNE_STEPS], T->accent_text);
+  plot_printf(b, sizeof b, "%u mA (TAP)", (unsigned)(2 + (L.sg_pwr & 3) * 2));
+  l_row(156, "DRIVE", b, T->accent_text);
+  const char *harm = L.sg_f <= 300000000U ? "1x (fundamental)" : L.sg_f <= 900000000U ? "3x harmonic" : "5x harmonic";
+  l_rowt(172, "MODE", harm);
+  l_rowt(188, "PORT", "PORT 1 (S11)");
+  l_lines(10, 214, T->muted, 14, "Square wave CW (~0 dBm).\nJog adjusts freq, push toggles TX.\nNever connect an active TX!");
+  l_keys_m("STEP", "PWR", L.sg_on ? "TX OFF" : "TX ON");
+}
+
+//------------------------------------------------------------------------------
+// Shared strip-by-strip normalized 0..255 sparkline renderer (used by LCR & TDR)
+L_NOINLINE static void l_y_curve(int gx, int gy, int gw, int gh, const uint8_t *ys, int n,
+                                 int mid_y, pixel_t mid_c, int mk1, pixel_t c1, int mk2, pixel_t c2) {
+  int span = gw - 2, den = n - 1, sx = gx, sxr = 0, py = -1;
+  for (int i = 0; i < n; i++) {
+    int nx = sx, nxr = sxr + span;
+    while (nxr >= den) { nxr -= den; nx++; }
+    int xe = i + 1 < n ? nx : gx + gw;
+    for (int col = sx; col < xe; col++) {
+      l_fill(col, gy, 1, gh, T->bg);
+      l_fill(col, mid_y, 1, 1, mid_c);
+      if (col == mk1) l_fill(col, gy, 1, gh, c1);
+      if (col == mk2) l_fill(col, gy, 1, gh, c2);
+    }
+    int y = gy + gh - 2 - (int)ys[i] * (gh - 4) / 255;
+    int y0 = py < 0 ? y : (py < y ? py : y), y1 = py < 0 ? y : (py > y ? py : y);
+    int tw = xe - sx; if (tw < 2) tw = 2;
+    if (sx + tw > gx + gw) tw = gx + gw - sx;
+    l_fill(sx, y0, tw, y1 - y0 + 2, T->trace_color);
+    py = y; sx = nx; sxr = nxr;
+  }
+}
+
+//------------------------------------------------------------------------------
+// LCR / Component & Self-Resonant Frequency (SRF) Meter (PORT 1)
+//------------------------------------------------------------------------------
+L_NOINLINE static void l_lcr_screen(void) {
+  char b[32];
+  l_title("LCR / SRF", dt_band >= 0 ? dt_bands[dt_band].name : "CUSTOM");
+  if (!l_live) l_clr();
+  int n = sweep_points;
+  if (L.marker < 0) L.marker = 0;
+  if (L.marker >= n) L.marker = n - 1;
+  if (!l_live) l_hero(56);
+  // Find first reactance X zero-crossing (SRF) across sweep
+  freq_t f_srf = 0;
+  int srf_i = -1;
+  if (L.have && n > 2) {
+    float gr, gi, r0, x0, r1, x1;
+    dt_point(0, &gr, &gi, &r0, &x0);
+    for (int i = 1; i < n; i++) {
+      dt_point(i, &gr, &gi, &r1, &x1);
+      if (!vna_isinff(x0) && !vna_isinff(x1) && x0 > -2000.0f && x0 < 2000.0f && x1 > -2000.0f && x1 < 2000.0f &&
+          ((x0 < 0.0f && x1 >= 0.0f) || (x0 > 0.0f && x1 <= 0.0f))) {
+        float t = x0 != x1 ? x0 / (x0 - x1) : 0.0f;
+        freq_t f0 = getFrequency(i - 1), f1 = getFrequency(i);
+        f_srf = f0 + (freq_t)((float)(f1 - f0) * t);
+        srf_i = i;
+        break;
+      }
+      x0 = x1;
+    }
+  }
+  if (!L.have || n < 2) {
+    l_tf4(L_XY(10, L_BAR_H + 6),  L_TF(0, 1, L_W - 20, 1), T->muted, "Connect component to PORT 1");
+    l_tf4(L_XY(10, L_BAR_H + 26), L_TF(0, 2, L_W - 20, 1), T->muted, "Sweeping...");
+  } else {
+    float gr, gi, r, x;
+    dt_point(L.marker, &gr, &gi, &r, &x);
+    freq_t mf = getFrequency(L.marker);
+    plot_printf(b, sizeof b, "SERIES @ %.3f MHz", (float)mf / 1e6f);
+    l_tf4(L_XY(10, L_BAR_H + 5), L_TF(0, 1, 160, 1), T->muted, b);
+    const char *kind = (x > 1.0f) ? "IND" : (x < -1.0f) ? "CAP" : "RES";
+    l_tf4(L_XY(L_W - 10, L_BAR_H + 5), L_TF(2, 1, 44, 1), T->accent_text, kind);
+    if (vna_isinff(r) || vna_isinff(x)) strcpy(b, "OPEN");
+    else if (x > -1.0f && x < 1.0f) plot_printf(b, sizeof b, "%.1f " OHM, r);
+    else l_fmt_lc(b, sizeof b, mf, x);
+    l_tf4(L_XY(10, L_BAR_H + 24), L_TF(0, 2, L_W - 20, 1), T->strong, b);
+    if (vna_isinff(r) || vna_isinff(x)) {
+      l_row(80, "ESR (R)", "-", T->muted);
+      l_row(96, "REACTANCE (X)", "-", T->muted);
+      l_row(112, "Q FACTOR", "-", T->muted);
+      l_row(128, "IMPEDANCE |Z|", "-", T->muted);
+      l_row(144, "PHASE", "-", T->muted);
+    } else {
+      float ax = x < 0.0f ? -x : x;
+      float zm = vna_sqrtf(r * r + x * x);
+      float ph = vna_atan2f_deg(x, r);
+      plot_printf(b, sizeof b, "%.1f " OHM, r);              l_rowt(80, "ESR (R)", b);
+      plot_printf(b, sizeof b, "%+.1f " OHM, x);             l_rowt(96, "REACTANCE (X)", b);
+      if (ax < 1.0f) strcpy(b, "-");
+      else if (r > 0.05f && ax / r < 999.0f) plot_printf(b, sizeof b, "%.1f", ax / r);
+      else strcpy(b, ">999");
+      l_row(112, "Q FACTOR", b, T->good);
+      plot_printf(b, sizeof b, "%.1f " OHM, zm);             l_rowt(128, "IMPEDANCE |Z|", b);
+      plot_printf(b, sizeof b, "%+.1f" DEG, ph);             l_rowt(144, "PHASE", b);
+    }
+    if (f_srf) l_fmt_mhz(b, sizeof b, f_srf); else strcpy(b, "None in span");
+    l_row(160, "SELF-RES (SRF)", b, f_srf ? T->accent_text : T->muted);
+  }
+  int gx = 10, gy = 182, gw = L_W - 20, gh = 76, mid = gy + gh / 2;
+  if (L.have && n > 1) {
+    float mx = 25.0f;
+    uint8_t ys[SWEEP_POINTS_MAX];
+    for (int i = 0; i < n; i++) {
+      float gr, gi, r, x; dt_point(i, &gr, &gi, &r, &x);
+      if (!vna_isinff(x)) { float ax = x < 0 ? -x : x; if (ax > mx && ax < 5000.0f) mx = ax; }
+    }
+    for (int i = 0; i < n; i++) {
+      float gr, gi, r, x; dt_point(i, &gr, &gi, &r, &x);
+      if (x > mx) x = mx;
+      if (x < -mx) x = -mx;
+      ys[i] = (uint8_t)(127.5f + x / mx * 127.0f);
+    }
+    int mkx = gx + 1 + L.marker * (gw - 4) / (n - 1);
+    int srfx = srf_i >= 0 ? gx + 1 + srf_i * (gw - 4) / (n - 1) : -1;
+    l_y_curve(gx + 1, gy + 1, gw - 2, gh - 2, ys, n, mid, T->border, srfx, T->good, mkx, T->strong);
+  } else if (!l_live) {
+    l_fill(gx + 1, mid, gw - 2, 1, T->border);
+  }
+  l_fr1(gx, gy, gw, gh);
+  l_mhz_axis(gx, gy + gh + 4, gw);
+  l_keys_m(L_KEY_DOWN, L_KEY_UP, "SRF");
+}
+
+//------------------------------------------------------------------------------
+// Visual Cable Fault Graph / TDR (Distance-to-Fault reflection plot)
+//------------------------------------------------------------------------------
+L_NOINLINE static void l_tdr_screen(void) {
+  char b[32];
+  bool met = (L_CFG_FLAGS & L_FLAG_METRES) != 0;
+  float u = met ? 1.0f : 3.28084f;
+  const char *un = met ? "m" : "ft";
+  plot_printf(b, sizeof b, "VF.%02d", (int)(l_cur_vf() * 100.0f + 0.5f));
+  l_title("TDR FAULT", b);
+  if (!l_live) { l_clr(); l_hero(46); }
+  int mk = L.marker;
+  if (mk < 0) mk = 0;
+  if (mk >= L_TDR_N) mk = L_TDR_N - 1;
+  L.marker = (int16_t)mk;
+  if (!L.tdr_ok) {
+    l_tf4(L_XY(8, L_BAR_H + 4),  L_TF(0, 2, L_W - 16, 1), T->muted, "Press MEASURE");
+    l_tf4(L_XY(8, L_BAR_H + 29), L_TF(0, 1, L_W - 16, 1), T->muted, "Connect coax to PORT 1");
+  } else {
+    float dm = (float)mk * l_tdr_dmax / (float)(L_TDR_N - 1);
+    float mag = l_tdr[mk] / 255.0f;
+    plot_printf(b, sizeof b, "%.1f %s", dm * u, un);
+    l_tf4(L_XY(8, L_BAR_H + 4), L_TF(0, 2, 128, 1), T->strong, b);
+    plot_printf(b, sizeof b, "|G| %.2f", mag);
+    l_tf4(L_XY(L_W - 8, L_BAR_H + 4), L_TF(2, 2, 92, 1), mag >= 0.4f ? T->warn : T->good, b);
+    plot_printf(b, sizeof b, "Peak: %.1f %s (%.2f)", l_tdr_pk_m * u, un, l_tdr_pk_mag);
+    l_tf4(L_XY(8, L_BAR_H + 29), L_TF(0, 1, L_W - 16, 1), T->accent_text, b);
+  }
+  int gx = 24, gy = 72, gw = L_W - 32, gh = 186;
+  if (!l_live) {
+    l_tr1(gx - 3, gy - 3, T->muted, "1.0");
+    l_tr1(gx - 3, gy + gh / 2 - 5, T->muted, "0.5");
+    l_tr1(gx - 3, gy + gh - 9, T->muted, "0");
+    l_t1(gx, gy + gh + 4, T->muted, "0");
+    if (L.tdr_ok) {
+      plot_printf(b, sizeof b, "%.0f%s", l_tdr_dmax * u, un);
+      l_tr1(gx + gw, gy + gh + 4, T->muted, b);
+    }
+    l_pill(72, gy + gh + 2, 46, 16, "PEAK", false);
+    plot_printf(b, sizeof b, "%dx", 1 << (L.tdr_zoom & 3));
+    l_pill(122, gy + gh + 2, 44, 16, b, (L.tdr_zoom & 3) != 0);
+  }
+  if (L.tdr_ok) {
+    int mkx = gx + 1 + mk * (gw - 4) / (L_TDR_N - 1);
+    int pkk = l_tdr_dmax > 0.01f ? (int)(l_tdr_pk_m / l_tdr_dmax * (L_TDR_N - 1) + 0.5f) : 0;
+    int pkx = gx + 1 + pkk * (gw - 4) / (L_TDR_N - 1);
+    l_y_curve(gx + 1, gy + 1, gw - 2, gh - 2, l_tdr, L_TDR_N, gy + gh / 2, T->rule, pkx, T->warn, mkx, T->strong);
+  } else if (!l_live) {
+    l_fill(gx + 1, gy + gh / 2, gw - 2, 1, T->rule);
+  }
+  l_fr1(gx, gy, gw, gh);
+  l_keys_m("COAX", met ? "FT" : "M", "MEASURE");
+}
+
+//------------------------------------------------------------------------------
+// Quartz Crystal (Xtal) Analyzer (PORT 1 -> PORT 2 S21: Fs, Fp, IL, Rm, BW, Q)
+//------------------------------------------------------------------------------
+L_NOINLINE static void l_xtal_screen(void) {
+  char b[32];
+  l_title("XTAL ANALYZER", "S21");
+  if (!l_live) { l_clr(); l_hero(48); }
+  int n = sweep_points, pki = 0, fpi = -1;
+  float pk = -999.0f, bw = 0.0f, qv = 0.0f;
+  if (!L.have || n < 3) {
+    l_tf4(L_XY(10, L_BAR_H + 5),  L_TF(0, 1, L_W - 20, 1), T->muted, "Crystal across PORT 1 -> PORT 2");
+    l_tf4(L_XY(10, L_BAR_H + 22), L_TF(0, 2, L_W - 20, 1), T->muted, "Sweeping...");
+  } else {
+    l_s21_bw_q(&pki, &pk, &bw, &qv);
+    // Find parallel anti-resonance dip Fp above Fs
+    float dip = 99.0f;
+    for (int i = pki + 1; i < n; i++) {
+      float v = l_s21_db(i);
+      if (v < dip) { dip = v; fpi = i; }
+    }
+    freq_t fs = getFrequency(pki);
+    float il = pk < 0.0f ? -pk : 0.0f;
+    float z0 = (L_CFG_FLAGS & DT_FLAG_Z75) ? 75.0f : 50.0f;
+    float rm = il < 40.0f ? 2.0f * z0 * (vna_expf(il * 0.11512925f) - 1.0f) : 9999.0f;
+    if (rm < 0.0f) rm = 0.0f;
+    l_tf4(L_XY(10, L_BAR_H + 4), L_TF(0, 1, 130, 1), T->muted, "SERIES RES (Fs)");
+    plot_printf(b, sizeof b, "IL %.1f dB", il);
+    l_tf4(L_XY(L_W - 10, L_BAR_H + 4), L_TF(2, 1, 86, 1), il < 6.0f ? T->good : T->warn, b);
+    l_fmt_mhz(b, sizeof b, fs);
+    l_tf4(L_XY(10, L_BAR_H + 20), L_TF(0, 2, L_W - 20, 1), T->strong, b);
+    // 5 rows (y = 74..154)
+    if (fpi > pki && dip < pk - 3.0f) l_fmt_mhz(b, sizeof b, getFrequency(fpi));
+    else strcpy(b, "Not in span");
+    l_row(74, "PARALLEL (Fp)", b, fpi > pki ? T->warn : T->muted);
+    if (bw > 0.0f) {
+      if (bw >= 1e6f) plot_printf(b, sizeof b, "%.3f MHz", bw / 1e6f);
+      else if (bw >= 1e3f) plot_printf(b, sizeof b, "%.2f kHz", bw / 1e3f);
+      else plot_printf(b, sizeof b, "%.0f Hz", bw);
+    } else strcpy(b, "-");
+    l_rowt(90, "-3 dB BW", b);
+    if (rm < 9999.0f) plot_printf(b, sizeof b, "%.1f " OHM, rm); else strcpy(b, "HIGH");
+    l_rowt(106, "MOTIONAL Rm", b);
+    if (qv > 0.0f) plot_printf(b, sizeof b, "%.0f", qv); else strcpy(b, "-");
+    l_row(122, "Q FACTOR", b, T->good);
+    bool ref = l_s21_ref_valid();
+    l_row(138, "THRU REF", ref ? "THRU 0 dB" : "RAW (press THRU)", ref ? T->good : T->muted);
+  }
+  // Mini S21 crystal curve (y = 160..258) with Fs (green) & Fp (warn) markers
+  int gx = 10, gy = 160, gw = L_W - 20, gh = 98;
+  if (L.have && n > 1) {
+    int fsx = gx + 1 + pki * (gw - 4) / (n - 1);
+    int fpx = fpi > pki ? gx + 1 + fpi * (gw - 4) / (n - 1) : -1;
+    l_db_curve(gx + 1, gy + 1, gw - 2, gh - 2, -60.0f, -3.0f, -1, -1, fsx, 1);
+    if (fpx >= gx + 1 && fpx < gx + gw - 1) l_fill(fpx, gy + 1, 1, gh - 2, T->warn);
+  } else if (!l_live) {
+    for (int k = 0; k < 5; k++) l_fill(gx + 1, gy + 2 + k * (gh - 5) / 4, gw - 2, 1, T->rule);
+  }
+  l_fr1(gx, gy, gw, gh);
+  l_mhz_axis(gx, gy + gh + 4, gw);
+  l_keys_m("SPAN", "THRU", "PEAK");
 }
 #endif
 
@@ -2633,7 +3118,8 @@ static void l_keypad_screen(void) {
   const char *kt = L.kp_target == LKP_TARGET ? "ENTER TARGET" :
                    L.kp_target == LKP_CUST_START ? "START FREQ" :
                    L.kp_target == LKP_CUST_STOP ? "STOP FREQ" :
-                   L.kp_target == LKP_VF ? "CUSTOM VF" : "ENTER FREQUENCY";
+                   L.kp_target == LKP_VF ? "CUSTOM VF" :
+                   L.kp_target == LKP_SIGGEN ? "CW FREQ" : "ENTER FREQUENCY";
   l_title0(kt);
 #else
   l_title0(L.kp_target ? "ENTER TARGET" : "ENTER FREQUENCY");
@@ -2666,7 +3152,11 @@ static void l_keypad_screen(void) {
 #endif
 }
 
+#ifdef DT_LITE_SMITH
+__attribute__((noinline, used)) void l_render(void) {
+#else
 static void l_render(void) {
+#endif
   T = &l_themes[L_THEME_IDX];
   l_live = !L.dirty;                     // only a sweep or a value change: no clear, no flash
   L.dirty = L.live = false;
@@ -2684,6 +3174,10 @@ static void l_render(void) {
     case LV_MATCH:      l_match_screen(); break;
     case LV_CABLE_LOSS: l_cable_loss_screen(); break;
     case LV_REF:        l_ref_screen(); break;
+    case LV_SIGGEN:     l_siggen_screen(); break;
+    case LV_LCR:        l_lcr_screen(); break;
+    case LV_TDR:        l_tdr_screen(); break;
+    case LV_XTAL:       l_xtal_screen(); break;
 #else
     case LV_BANDS:     l_list("BANDS", NULL, T->text, false, DT_BAND_COUNT, l_band_label, l_band_value); l_keys_m("UP", "DOWN", "OPEN"); break;
 #endif
@@ -2741,6 +3235,7 @@ static void l_back(void) {
     case LV_KEYPAD:
 #ifdef DT_LITE_SMITH
       l_go(L.kp_target == LKP_TARGET ? LV_CHECK : L.kp_target == LKP_VF ? LV_CABLE :
+           L.kp_target == LKP_SIGGEN ? LV_SIGGEN :
            (L.kp_target == LKP_CUST_START || L.kp_target == LKP_CUST_STOP) ? LV_CUSTOM : LV_TUNE, 0);
 #else
       l_go(L.kp_target ? LV_CHECK : LV_TUNE, 0);
@@ -2758,7 +3253,8 @@ static void l_back(void) {
       l_go(L.match_from == LV_CHECK ? LV_CHECK : L.match_from == LV_TUNE ? LV_TUNE : LV_TOOLS,
            L.match_from == LV_TOOLS ? LT_MATCH : 0);
       break;
-    case LV_TOOLS: case LV_LOGMAG: case LV_S21: case LV_CUSTOM:
+    case LV_SIGGEN: l_siggen_leave(); l_go(LV_MENU, LM_TOOLS); break;
+    case LV_TOOLS: case LV_LOGMAG: case LV_S21: case LV_CUSTOM: case LV_LCR: case LV_TDR: case LV_XTAL:
       l_go(LV_MENU, LM_TOOLS); break;
 #endif
     case LV_BANDS: case LV_CHECK: case LV_CHART: case LV_SMITH: case LV_RX: case LV_CABLE: case LV_CAL_SETUP: case LV_CAL_DONE:
@@ -2846,6 +3342,21 @@ static void l_select(void) {
           l_match_open(LV_TOOLS, f, r, x);
           break;
         }
+        case LT_SIGGEN: l_siggen_open(); break;
+        case LT_LCR:
+          if (dt_band >= 0) l_open_band(dt_band);
+          else if (!frequency1 || frequency1 <= frequency0) l_open_band(5);
+          l_go(LV_LCR, 0);
+          break;
+        case LT_TDR:
+          L.tdr_ok = 0;
+          if (!L.tdr_zoom) L.tdr_zoom = 2;       // default 4x zoom (0..275 ft on HF cal)
+          l_go(LV_TDR, 0);
+          break;
+        case LT_XTAL:
+          if (!frequency1 || frequency1 <= frequency0) l_open_band(5);
+          l_go(LV_XTAL, 0);
+          break;
         case LT_COAX: L.cx_step = 0; L.cx_err = 0; if (!L.cx_lstep) L.cx_lstep = 1; l_go(LV_COAX, 0); break;
       }
       break;
@@ -2856,6 +3367,10 @@ static void l_select(void) {
     case LV_CHART: case LV_SMITH: case LV_RX: case LV_LOGMAG: l_chart_cycle(); break;
     case LV_S21: l_s21_capture_thru(); break;
     case LV_CUSTOM: l_custom_launch(LV_CHART); break;
+    case LV_SIGGEN: L.sg_on ^= 1; l_siggen_apply(); L.dirty = true; break;
+    case LV_TDR:    l_tdr_measure(); break;
+    case LV_LCR:    l_jump_min(); break;
+    case LV_XTAL:   l_s21_capture_thru(); break;
     case LV_MATCH: case LV_CABLE_LOSS: case LV_REF: l_back(); break;
 #else
     case LV_BANDS: l_open_band(L.sel); l_go(LV_CHECK, 0); break;
@@ -2888,7 +3403,25 @@ static void l_move(int dir) {
   switch (L.view) {
     case LV_CHECK: l_band_step(dir); break;
     case LV_CHART: case LV_SMITH: case LV_RX: case LV_LOGMAG: case LV_S21: case LV_HF:
+#ifdef DT_LITE_SMITH
+    case LV_LCR:
+#endif
       L.marker += dir * (sweep_points > 60 ? 2 : 1); L.live = true; break;
+#ifdef DT_LITE_SMITH
+    case LV_TDR:
+      L.marker += dir;
+      if (L.marker < 0) L.marker = 0;
+      if (L.marker >= L_TDR_N) L.marker = L_TDR_N - 1;
+      L.live = true;
+      break;
+    case LV_SIGGEN: {
+      freq_t st = l_tune_steps[L.tune_step], f = L.sg_f;
+      if (dir > 0 && f + st <= FREQUENCY_MAX) f += st;
+      if (dir < 0 && f >= 10000 + st) f -= st;
+      if (f != L.sg_f) { L.sg_f = f; if (L.sg_on) l_siggen_apply(); L.dirty = true; }
+      break;
+    }
+#endif
     case LV_TUNE: {
       freq_t st = l_tune_steps[L.tune_step], f = L.tune_f;
       if (dir > 0 && f + st <= FREQUENCY_MAX) f += st;
@@ -2987,6 +3520,39 @@ static void l_key(int k) {
       }
       break;
     case LV_CABLE_LOSS: case LV_REF: if (k == 0) l_back(); break;
+    case LV_SIGGEN:                                 // MENU, STEP, PWR, TX ON/OFF
+      if (k == 0) l_back();
+      if (k == 1) { L.tune_step = (L.tune_step + 1) % L_TUNE_STEPS; L.dirty = true; }
+      if (k == 2) { L.sg_pwr = (uint8_t)((L.sg_pwr + 1) & 3); if (L.sg_on) l_siggen_apply(); L.dirty = true; }
+      if (k == 3) { L.sg_on ^= 1; l_siggen_apply(); L.dirty = true; }
+      break;
+    case LV_LCR:                                    // MENU, ▼, ▲, SRF
+      if (k == 0) l_back();
+      if (k == 1) l_band_step(-1);
+      if (k == 2) l_band_step(1);
+      if (k == 3 && L.have && sweep_points > 2) {
+        float gr, gi, r0, x0, r1, x1; dt_point(0, &gr, &gi, &r0, &x0);
+        for (int i = 1; i < sweep_points; i++) {
+          dt_point(i, &gr, &gi, &r1, &x1);
+          if (!vna_isinff(x0) && !vna_isinff(x1) && ((x0 < 0 && x1 >= 0) || (x0 > 0 && x1 <= 0))) {
+            L.marker = (int16_t)i; L.live = true; break;
+          }
+          x0 = x1;
+        }
+      }
+      break;
+    case LV_TDR:                                    // MENU, COAX, M/FT, MEASURE
+      if (k == 0) l_back();
+      if (k == 1) { l_set_coax((L_CFG_COAX + 1) % L_COAX_COUNT); l_save_dirty(); if (L.tdr_ok) l_tdr_measure(); }
+      if (k == 2) { L_CFG_FLAGS ^= L_FLAG_METRES; l_save_dirty(); }
+      if (k == 3) l_tdr_measure();
+      break;
+    case LV_XTAL:                                   // MENU, SPAN, THRU, PEAK
+      if (k == 0) l_back();
+      if (k == 1) { l_custom_init(); l_go(LV_CUSTOM, 0); }
+      if (k == 2) l_s21_capture_thru();
+      if (k == 3) { L.dirty = true; }
+      break;
 #endif
     case LV_TUNE:                                   // MENU, STEP, -, +
       if (k == 0) l_back();
@@ -3101,9 +3667,34 @@ static void l_touch(int x, int y) {
     if (y >= 198 && y < 265) { l_ghost_toggle(); return; }
   }
   if (L.view == LV_CABLE) {
+    if (y >= L_BAR_H && y < 106 && L.cab_done) {
+      L.tdr_ok = 0; if (!L.tdr_zoom) L.tdr_zoom = 2; l_go(LV_TDR, 0); l_tdr_measure(); return;
+    }
     if (y >= 106 && y < 122) { l_kp_open(LKP_VF); return; }
     if (y >= 138 && y < 154 && L.cab_done && (L.cab.flags & DT_CABLE_VALID) && !(L.cab.flags & (DT_CABLE_LOADED | DT_CABLE_ALIAS))) {
       l_go(LV_CABLE_LOSS, 0); return;
+    }
+  }
+  if (L.view == LV_SIGGEN) {
+    if (y >= 88 && y < 134)  { l_kp_open(LKP_SIGGEN); return; }
+    if (y >= 140 && y < 156) { L.tune_step = (L.tune_step + 1) % L_TUNE_STEPS; L.dirty = true; return; }
+    if (y >= 156 && y < 172) { L.sg_pwr = (uint8_t)((L.sg_pwr + 1) & 3); if (L.sg_on) l_siggen_apply(); L.dirty = true; return; }
+  }
+  if (L.view == LV_LCR && y >= 182 && y < 260 && x >= 10 && x < L_W - 10) {
+    L.marker = (x - 10) * (sweep_points - 1) / (L_W - 21); L.live = true; return;
+  }
+  if (L.view == LV_TDR) {
+    if (y >= L_BAR_H && y < 68 && L.tdr_ok && l_tdr_dmax > 0.01f) {
+      L.marker = (int16_t)(l_tdr_pk_m / l_tdr_dmax * (L_TDR_N - 1) + 0.5f); L.live = true; return;
+    }
+    if (y >= 72 && y < 258 && x >= 24 && x < L_W - 8) {
+      L.marker = (x - 24) * (L_TDR_N - 1) / (L_W - 33); L.live = true; return;
+    }
+    if (y >= 258 && y < L_KEYS_Y) {
+      if (x >= 70 && x < 120 && L.tdr_ok && l_tdr_dmax > 0.01f) {
+        L.marker = (int16_t)(l_tdr_pk_m / l_tdr_dmax * (L_TDR_N - 1) + 0.5f); L.live = true; return;
+      }
+      if (x >= 120 && x < 172) { L.tdr_zoom = (uint8_t)((L.tdr_zoom + 1) & 3); if (L.tdr_ok) l_tdr_measure(); else L.dirty = true; return; }
     }
   }
   if (L.view == LV_CUSTOM) {
@@ -3127,7 +3718,15 @@ static void l_touch(int x, int y) {
       if (x >= 72 && x < 120)  { l_jump_min(); return; }
       if (x >= 120 && x < 176) { l_ghost_toggle(); return; }
     }
-    if ((L.view == LV_LOGMAG || L.view == LV_S21) && x >= 100 && x < 156) { l_jump_min(); return; }
+    if (L.view == LV_LOGMAG && x >= 100 && x < 156) { l_jump_min(); return; }
+    if (L.view == LV_S21) {
+      if (x >= 72 && x < 122)  { l_jump_min(); return; }
+      if (x >= 122 && x < 176) { L.s21_phase ^= 1; L.dirty = true; return; }
+    }
+  }
+  // Tap SWR Chart Y-axis -> toggle Fine SWR Zoom (1-4 <-> 1-2)
+  if (L.view == LV_CHART && y >= 72 && y < 261 && x < L_CHART_X + 4) {
+    L.swr_zoom ^= 1; L.dirty = true; return;
   }
 #else
   if (L.view == LV_TUNE && y >= 92 && y < 140) { l_kp_open(0); return; }   // tap FREQUENCY: type it
@@ -3226,9 +3825,13 @@ bool dt_ui_draw(uint16_t redraw) {
       if (L.tune_swr < 50.0f && (!L.tune_best || L.tune_swr < L.tune_best)) L.tune_best = L.tune_swr;
       L.live = true;
     } else if (L.view == LV_CHECK || L.view == LV_CHART || L.view == LV_SMITH || L.view == LV_RX ||
-               L.view == LV_LOGMAG || L.view == LV_S21 || (L.view == LV_HF && L.hf_ok)) {
+               L.view == LV_LOGMAG || L.view == LV_S21 || L.view == LV_LCR || L.view == LV_XTAL ||
+               (L.view == LV_HF && L.hf_ok)) {
       dt_analyze(&L.res);
       L.have = true;
+#ifdef DT_LITE_SMITH
+      l_ghost_update_env();
+#endif
       L.live = true;
     }
   }

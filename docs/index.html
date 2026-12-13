@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NorthernStudios-DipStickV2 — NanoVNA-H WebUSB DFU Flasher</title>
+<style>
+  :root {
+    --bg: #0c111b; --card: #141c2c; --border: #27344d; --text: #e6edf7;
+    --muted: #8fa1bf; --accent: #2563eb; --accent2: #3b82f6; --good: #16a34a;
+    --warn: #d97706; --bad: #dc2626; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.5; padding: 24px 16px 48px;
+  }
+  .wrap { max-width: 780px; margin: 0 auto; }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
+  .badge {
+    width: 48px; height: 48px; border-radius: 10px; background: var(--accent);
+    color: #fff; font-weight: 800; font-size: 20px; display: grid; place-items: center; flex: none;
+  }
+  h1 { margin: 0; font-size: 1.45rem; }
+  .sub { color: var(--muted); font-size: .92rem; margin-top: 2px; }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 18px 20px; margin-bottom: 16px;
+  }
+  .card h2 { margin: 0 0 10px; font-size: 1.05rem; display: flex; align-items: center; gap: 8px; }
+  .step-num {
+    width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff;
+    font-size: 12px; font-weight: 700; display: inline-grid; place-items: center;
+  }
+  .warn-box {
+    border-left: 4px solid var(--warn); background: rgba(217,119,6,.12);
+    padding: 10px 14px; border-radius: 8px; font-size: .9rem; margin-bottom: 16px;
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  button, .file-btn {
+    appearance: none; border: 1px solid var(--border); background: #1c2840; color: var(--text);
+    padding: 10px 16px; border-radius: 8px; font-size: .92rem; font-weight: 600; cursor: pointer;
+    transition: background .15s, border-color .15s;
+  }
+  button:hover:not(:disabled), .file-btn:hover { background: #243454; border-color: var(--accent2); }
+  button.primary { background: var(--accent); border-color: var(--accent2); color: #fff; }
+  button.primary:hover:not(:disabled) { background: #1d4ed8; }
+  button.good { background: var(--good); border-color: #22c55e; color: #fff; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  input[type=file] { display: none; }
+  .pill {
+    display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: .8rem;
+    font-weight: 600; background: #1e293b; color: var(--muted); border: 1px solid var(--border);
+  }
+  .pill.ok { color: #86efac; border-color: #166534; background: rgba(22,163,74,.15); }
+  .pill.err { color: #fca5a5; border-color: #991b1b; background: rgba(220,38,38,.15); }
+  .meta { font-family: var(--mono); font-size: .82rem; color: var(--muted); margin-top: 10px; word-break: break-all; }
+  progress {
+    width: 100%; height: 14px; border-radius: 999px; overflow: hidden; margin-top: 12px;
+    accent-color: var(--accent2);
+  }
+  pre#log {
+    background: #070b12; border: 1px solid var(--border); border-radius: 8px;
+    padding: 12px; font-family: var(--mono); font-size: .8rem; color: #b8c7e0;
+    max-height: 220px; overflow: auto; margin: 10px 0 0; white-space: pre-wrap;
+  }
+  a { color: #60a5fa; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  ol { margin: 6px 0 0; padding-left: 20px; color: var(--muted); font-size: .9rem; }
+  ol li { margin-bottom: 4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="badge">NS</div>
+    <div>
+      <h1>NorthernStudios-DipStickV2 WebUSB Flasher</h1>
+      <div class="sub">One-click STM32F072 DFU Flasher for the 2.8&quot; NanoVNA-H &middot; <a href="https://github.com/uzzambutt/NorthernStudios-DipStickV2" target="_blank" rel="noopener">GitHub Repo</a></div>
+    </div>
+  </header>
+
+  <div class="warn-box">
+    <strong>2.8&quot; NanoVNA-H (STM32F072) only.</strong> Never flash this firmware onto a NanoVNA-H4, F V2, or V2_2.
+    This flasher validates the STM32F072 vector table and only erases pages below <code>0x08018000</code>, preserving your saved calibrations.
+    Requires <strong>Chrome or Edge</strong> (WebUSB). On Windows, install WinUSB for <em>STM32 BOOTLOADER</em> with <a href="https://zadig.akeo.ie/" target="_blank" rel="noopener">Zadig</a> if Windows cannot claim the device.
+  </div>
+
+  <div class="card">
+    <h2><span class="step-num">1</span> Put NanoVNA-H into DFU Mode &amp; Connect</h2>
+    <ol>
+      <li>Enter DFU mode: hold the jog button <strong>in</strong> while switching power on (or <em>Settings &rarr; Firmware</em> twice). The screen stays dark.</li>
+      <li>Connect the NanoVNA-H with a USB data cable and click <strong>Connect NanoVNA-H (DFU)</strong>.</li>
+    </ol>
+    <div class="row" style="margin-top:12px">
+      <button id="btnConnect" class="primary">Connect NanoVNA-H (DFU)</button>
+      <button id="btnBackup" disabled>Backup 128 KB (h-backup.bin)</button>
+      <span id="devStatus" class="pill">Not connected</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2><span class="step-num">2</span> Select Firmware (.bin)</h2>
+    <div class="row">
+      <label class="file-btn">Choose Local .bin File<input id="fileInput" type="file" accept=".bin"></label>
+      <button id="btnFetchLatest">Load Latest GitHub Release</button>
+      <span id="fwStatus" class="pill">No firmware loaded</span>
+    </div>
+    <div id="fwMeta" class="meta">Select <code>build/H.bin</code> or <code>NorthernStudios-DipStickV2.bin</code> (max 98,304 bytes).</div>
+  </div>
+
+  <div class="card">
+    <h2><span class="step-num">3</span> Flash &amp; Verify</h2>
+    <div class="row">
+      <button id="btnFlash" class="good" disabled>Flash &amp; Verify Firmware</button>
+      <span id="flashStatus" class="pill">Idle</span>
+    </div>
+    <progress id="prog" value="0" max="100"></progress>
+    <pre id="log">Ready. Waiting for NanoVNA-H in STM32 DFU mode (0483:df11)...</pre>
+  </div>
+</div>
+
+<script>
+(() => {
+  // STM32F072xB DfuSe constants (AN3156)
+  const STM_VID = 0x0483, STM_PID = 0xDF11;
+  const FLASH_BASE = 0x08000000;
+  const FLASH_TOTAL = 131072; // 128 KB full backup
+  const FW_LIMIT = 98304;     // 96 KB firmware limit (calibrations live at 0x08018000)
+  const PAGE_SIZE = 2048;     // STM32F072xB flash page size = 2 KB
+  const DFU_DNLOAD = 1, DFU_UPLOAD = 2, DFU_GETSTATUS = 3, DFU_CLRSTATUS = 4, DFU_ABORT = 6;
+  const STATE_IDLE = 2, STATE_DNLOAD_IDLE = 5, STATE_ERROR = 10;
+
+  let dev = null, fwBytes = null, fwName = "";
+  const $ = id => document.getElementById(id);
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const log = msg => { const el = $('log'); el.textContent += '\n' + msg; el.scrollTop = el.scrollHeight; };
+  const setPill = (id, text, cls = '') => { const el = $(id); el.textContent = text; el.className = 'pill ' + cls; };
+  const updateButtons = () => {
+    $('btnBackup').disabled = !dev;
+    $('btnFlash').disabled = !(dev && fwBytes);
+  };
+
+  if (!navigator.usb) {
+    setPill('devStatus', 'WebUSB unsupported', 'err');
+    $('btnConnect').disabled = true;
+    log('ERROR: WebUSB is not supported in this browser. Open this page in Chrome or Edge.');
+  }
+
+  async function ctrlOut(req, val, data = new Uint8Array(0)) {
+    const res = await dev.controlTransferOut({ requestType: 'class', recipient: 'interface', request: req, value: val, index: 0 }, data);
+    if (res.status !== 'ok') throw new Error('USB OUT failed: ' + res.status);
+  }
+  async function ctrlIn(req, val, len) {
+    const res = await dev.controlTransferIn({ requestType: 'class', recipient: 'interface', request: req, value: val, index: 0 }, len);
+    if (res.status !== 'ok') throw new Error('USB IN failed: ' + res.status);
+    return new Uint8Array(res.data.buffer);
+  }
+  async function getStatus() {
+    const d = await ctrlIn(DFU_GETSTATUS, 0, 6);
+    return { status: d[0], pollMs: d[1] | (d[2] << 8) | (d[3] << 16), state: d[4] };
+  }
+  async function clearToIdle() {
+    let st = await getStatus();
+    if (st.state === STATE_ERROR) { await ctrlOut(DFU_CLRSTATUS, 0); st = await getStatus(); }
+    if (st.state !== STATE_IDLE) { await ctrlOut(DFU_ABORT, 0); st = await getStatus(); }
+    if (st.state !== STATE_IDLE) throw new Error('Could not enter dfuIDLE (state ' + st.state + ')');
+  }
+  async function pollUntil(targetState) {
+    for (let i = 0; i < 200; i++) {
+      const st = await getStatus();
+      if (st.status !== 0) throw new Error('DFU error status ' + st.status + ' in state ' + st.state);
+      if (st.state === targetState) return st;
+      await sleep(Math.max(st.pollMs, 5));
+    }
+    throw new Error('Timed out waiting for DFU state ' + targetState);
+  }
+  function cmdAddr(op, addr) {
+    return new Uint8Array([op, addr & 0xFF, (addr >> 8) & 0xFF, (addr >> 16) & 0xFF, (addr >> 24) & 0xFF]);
+  }
+  async function setAddress(addr) {
+    await ctrlOut(DFU_DNLOAD, 0, cmdAddr(0x21, addr));
+    await pollUntil(STATE_DNLOAD_IDLE);
+  }
+  async function erasePage(addr) {
+    await ctrlOut(DFU_DNLOAD, 0, cmdAddr(0x41, addr));
+    await pollUntil(STATE_DNLOAD_IDLE);
+  }
+
+  async function sha256Hex(bytes) {
+    const buf = await crypto.subtle.digest('SHA-256', bytes);
+    return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  async function loadFirmware(bytes, name) {
+    if (bytes.length < 256 || bytes.length > FW_LIMIT) {
+      throw new Error(`Invalid size (${bytes.length} B). Must be 256..${FW_LIMIT} bytes for NanoVNA-H.`);
+    }
+    // Validate Cortex-M0 STM32F072 vector table: initial SP in SRAM (0x20000000..0x20004000) & Reset handler in flash0
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const sp = dv.getUint32(0, true);
+    const reset = dv.getUint32(4, true);
+    if (sp < 0x20000400 || sp > 0x20004000) {
+      throw new Error(`Vector table SP=0x${sp.toString(16)} is not STM32F072 16 KB SRAM (did you pick an H4 file?).`);
+    }
+    if (reset < FLASH_BASE || reset >= FLASH_BASE + FW_LIMIT || (reset & 1) === 0) {
+      throw new Error(`Vector table Reset=0x${reset.toString(16)} is not valid Thumb code in STM32F072 flash0.`);
+    }
+    fwBytes = bytes; fwName = name;
+    const hash = await sha256Hex(bytes);
+    setPill('fwStatus', `Valid F072 (${bytes.length.toLocaleString()} B)`, 'ok');
+    $('fwMeta').textContent = `${name} · ${bytes.length} bytes (${Math.ceil(bytes.length / PAGE_SIZE)} pages) · SHA-256: ${hash}`;
+    log(`Loaded ${name}: ${bytes.length} B, SP=0x${sp.toString(16)}, Reset=0x${reset.toString(16)}`);
+    updateButtons();
+  }
+
+  $('btnConnect').addEventListener('click', async () => {
+    try {
+      dev = await navigator.usb.requestDevice({ filters: [{ vendorId: STM_VID, productId: STM_PID }] });
+      await dev.open();
+      if (dev.configuration === null) await dev.selectConfiguration(1);
+      await dev.claimInterface(0);
+      await dev.selectAlternateInterface(0, 0);
+      await clearToIdle();
+      setPill('devStatus', `Connected (${dev.productName || 'STM32 DFU'})`, 'ok');
+      log('Connected to STM32 Bootloader (0483:df11) in dfuIDLE.');
+      updateButtons();
+    } catch (e) {
+      dev = null;
+      setPill('devStatus', 'Connect failed', 'err');
+      log('ERROR: ' + e.message);
+      updateButtons();
+    }
+  });
+
+  $('fileInput').addEventListener('change', async ev => {
+    const f = ev.target.files[0];
+    if (!f) return;
+    try {
+      await loadFirmware(new Uint8Array(await f.arrayBuffer()), f.name);
+    } catch (e) {
+      fwBytes = null;
+      setPill('fwStatus', 'Invalid firmware', 'err');
+      log('ERROR: ' + e.message);
+      updateButtons();
+    }
+  });
+
+  $('btnFetchLatest').addEventListener('click', async () => {
+    try {
+      setPill('fwStatus', 'Fetching release...');
+      log('Querying GitHub API for latest NorthernStudios-DipStickV2 release...');
+      const rel = await fetch('https://api.github.com/repos/uzzambutt/NorthernStudios-DipStickV2/releases/latest');
+      if (!rel.ok) throw new Error('No GitHub Release published yet (HTTP ' + rel.status + '). Use Choose Local .bin File instead.');
+      const j = await rel.json();
+      const asset = (j.assets || []).find(a => a.name.endsWith('.bin'));
+      if (!asset) throw new Error('Release has no .bin asset.');
+      const res = await fetch(asset.browser_download_url);
+      if (!res.ok) throw new Error('Download failed (HTTP ' + res.status + ').');
+      await loadFirmware(new Uint8Array(await res.arrayBuffer()), asset.name);
+    } catch (e) {
+      setPill('fwStatus', 'Fetch failed', 'err');
+      log('NOTE: ' + e.message);
+    }
+  });
+
+  $('btnBackup').addEventListener('click', async () => {
+    try {
+      $('btnBackup').disabled = $('btnFlash').disabled = true;
+      setPill('flashStatus', 'Reading 128 KB...');
+      $('prog').value = 0;
+      await clearToIdle();
+      await setAddress(FLASH_BASE);
+      await clearToIdle();
+      const out = new Uint8Array(FLASH_TOTAL);
+      const blocks = FLASH_TOTAL / PAGE_SIZE;
+      for (let b = 0; b < blocks; b++) {
+        const chunk = await ctrlIn(DFU_UPLOAD, b + 2, PAGE_SIZE);
+        out.set(chunk, b * PAGE_SIZE);
+        $('prog').value = Math.round(((b + 1) / blocks) * 100);
+      }
+      await clearToIdle();
+      const blob = new Blob([out], { type: 'application/octet-stream' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = 'h-backup.bin'; a.click();
+      setPill('flashStatus', 'Backup saved (128 KB)', 'ok');
+      log('Saved full 128 KB flash backup to h-backup.bin.');
+    } catch (e) {
+      setPill('flashStatus', 'Backup failed', 'err');
+      log('ERROR: ' + e.message);
+    } finally { updateButtons(); }
+  });
+
+  $('btnFlash').addEventListener('click', async () => {
+    try {
+      $('btnBackup').disabled = $('btnFlash').disabled = true;
+      const pages = Math.ceil(fwBytes.length / PAGE_SIZE);
+      $('prog').value = 0;
+      await clearToIdle();
+
+      // 1. Erase only firmware pages (never touch calibrations at 0x08018000!)
+      setPill('flashStatus', 'Erasing...');
+      log(`Erasing ${pages} flash pages (0x08000000..0x${(FLASH_BASE + pages * PAGE_SIZE).toString(16)})...`);
+      for (let p = 0; p < pages; p++) {
+        await erasePage(FLASH_BASE + p * PAGE_SIZE);
+        $('prog').value = Math.round(((p + 1) / pages) * 30);
+      }
+
+      // 2. Write pages
+      setPill('flashStatus', 'Flashing...');
+      log(`Writing ${fwBytes.length} bytes...`);
+      for (let p = 0; p < pages; p++) {
+        const addr = FLASH_BASE + p * PAGE_SIZE;
+        const buf = new Uint8Array(PAGE_SIZE).fill(0xFF);
+        buf.set(fwBytes.subarray(p * PAGE_SIZE, Math.min((p + 1) * PAGE_SIZE, fwBytes.length)));
+        await setAddress(addr);
+        await ctrlOut(DFU_DNLOAD, 2, buf);
+        await pollUntil(STATE_DNLOAD_IDLE);
+        $('prog').value = 30 + Math.round(((p + 1) / pages) * 50);
+      }
+
+      // 3. Read-back verify
+      setPill('flashStatus', 'Verifying...');
+      log('Reading back flash to verify every byte...');
+      await clearToIdle();
+      await setAddress(FLASH_BASE);
+      await clearToIdle();
+      for (let p = 0; p < pages; p++) {
+        const got = await ctrlIn(DFU_UPLOAD, p + 2, PAGE_SIZE);
+        const end = Math.min((p + 1) * PAGE_SIZE, fwBytes.length);
+        for (let i = p * PAGE_SIZE; i < end; i++) {
+          if (got[i - p * PAGE_SIZE] !== fwBytes[i]) {
+            throw new Error(`Verify mismatch at 0x${(FLASH_BASE + i).toString(16)}!`);
+          }
+        }
+        $('prog').value = 80 + Math.round(((p + 1) / pages) * 20);
+      }
+
+      // 4. Leave DFU & boot firmware
+      log('Verification passed! Leaving DFU mode and rebooting NanoVNA-H...');
+      await clearToIdle();
+      await setAddress(FLASH_BASE);
+      await ctrlOut(DFU_DNLOAD, 0, new Uint8Array(0));
+      try { await getStatus(); } catch (_) {}
+      dev = null;
+      setPill('devStatus', 'Rebooted', 'ok');
+      setPill('flashStatus', 'Flashed & Verified!', 'ok');
+      log('DONE! Your NanoVNA-H is now running NorthernStudios-DipStickV2.');
+    } catch (e) {
+      setPill('flashStatus', 'Flash failed', 'err');
+      log('ERROR: ' + e.message);
+    } finally { updateButtons(); }
+  });
+})();
+</script>
+</body>
+</html>

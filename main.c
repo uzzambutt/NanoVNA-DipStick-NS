@@ -664,7 +664,7 @@ VNA_SHELL_FUNCTION(cmd_config) {
   }
 #endif
 
-#ifdef USE_VARIABLE_OFFSET
+#if defined(USE_VARIABLE_OFFSET) && !defined(DT_LITE_SMITH)
 VNA_SHELL_FUNCTION(cmd_offset)
 {
   if (argc != 1) {
@@ -697,6 +697,7 @@ void set_power(uint8_t value){
   if (!(sweep_mode&SWEEP_ENABLE)) si5351_set_power(value);
 }
 
+#ifndef DT_LITE_SMITH
 VNA_SHELL_FUNCTION(cmd_power)
 {
   if (argc != 1) {
@@ -706,6 +707,7 @@ VNA_SHELL_FUNCTION(cmd_power)
   }
   set_power(my_atoi(argv[0]));
 }
+#endif
 
 #ifdef __USE_RTC__
 VNA_SHELL_FUNCTION(cmd_time)
@@ -744,7 +746,7 @@ usage:
 }
 #endif
 
-#ifdef __VNA_ENABLE_DAC__
+#if defined(__VNA_ENABLE_DAC__) && !defined(DT_LITE_SMITH)
 VNA_SHELL_FUNCTION(cmd_dac)
 {
   if (argc != 1) {
@@ -756,6 +758,7 @@ VNA_SHELL_FUNCTION(cmd_dac)
 }
 #endif
 
+#ifndef DT_LITE_SMITH
 VNA_SHELL_FUNCTION(cmd_threshold)
 {
   uint32_t value;
@@ -767,6 +770,7 @@ VNA_SHELL_FUNCTION(cmd_threshold)
   value = my_atoui(argv[0]);
   config._harmonic_freq_threshold = value;
 }
+#endif
 
 VNA_SHELL_FUNCTION(cmd_saveconfig)
 {
@@ -776,6 +780,7 @@ VNA_SHELL_FUNCTION(cmd_saveconfig)
   shell_printf("Config saved" VNA_SHELL_NEWLINE_STR);
 }
 
+#ifndef DT_LITE_SMITH
 VNA_SHELL_FUNCTION(cmd_clearconfig)
 {
   if (argc != 1) {
@@ -792,6 +797,7 @@ VNA_SHELL_FUNCTION(cmd_clearconfig)
   shell_printf("Config and all cal data cleared." VNA_SHELL_NEWLINE_STR \
                "Do reset manually to take effect. Then do touch cal and save." VNA_SHELL_NEWLINE_STR);
 }
+#endif
 
 VNA_SHELL_FUNCTION(cmd_data)
 {
@@ -1353,6 +1359,7 @@ uint32_t get_bandwidth_frequency(uint16_t bw_freq){
 #define MAX_BANDWIDTH      (AUDIO_ADC_FREQ/AUDIO_SAMPLES_COUNT)
 #define MIN_BANDWIDTH      ((AUDIO_ADC_FREQ/AUDIO_SAMPLES_COUNT)/512 + 1)
 
+#ifndef DT_LITE_SMITH
 VNA_SHELL_FUNCTION(cmd_bandwidth)
 {
   uint16_t user_bw;
@@ -1370,6 +1377,7 @@ VNA_SHELL_FUNCTION(cmd_bandwidth)
 result:
   shell_printf("bandwidth %d (%uHz)" VNA_SHELL_NEWLINE_STR, config._bandwidth, get_bandwidth_frequency(config._bandwidth));
 }
+#endif
 
 void set_sweep_points(uint16_t points) {
   if (points > SWEEP_POINTS_MAX) points = SWEEP_POINTS_MAX;
@@ -1521,6 +1529,7 @@ VNA_SHELL_FUNCTION(cmd_scan_bin)
 }
 #endif
 
+#ifndef DT_LITE_SMITH
 VNA_SHELL_FUNCTION(cmd_tcxo)
 {
   if (argc != 1) {
@@ -1530,6 +1539,7 @@ VNA_SHELL_FUNCTION(cmd_tcxo)
   }
   si5351_set_tcxo(my_atoui(argv[0]));
 }
+#endif
 
 void set_marker_index(int m, int idx)
 {
@@ -2426,12 +2436,14 @@ VNA_SHELL_FUNCTION(cmd_touchcal)
   request_to_redraw(REDRAW_ALL);
 }
 
+#ifndef DT_LITE_SMITH
 VNA_SHELL_FUNCTION(cmd_touchtest)
 {
   (void)argc;
   (void)argv;
   ui_touch_draw_test();
 }
+#endif
 
 VNA_SHELL_FUNCTION(cmd_frequencies)
 {
@@ -2654,7 +2666,7 @@ VNA_SHELL_FUNCTION(cmd_vbat)
   shell_printf("%d m" S_VOLT VNA_SHELL_NEWLINE_STR, adc_vbat_read());
 }
 
-#ifdef ENABLE_VBAT_OFFSET_COMMAND
+#if defined(ENABLE_VBAT_OFFSET_COMMAND) && !defined(DT_LITE_SMITH)
 VNA_SHELL_FUNCTION(cmd_vbat_offset)
 {
   if (argc != 1) {
@@ -2972,7 +2984,9 @@ VNA_SHELL_FUNCTION(cmd_msg)
 #endif
 
 //=============================================================================
+#ifndef DT_LITE_SMITH
 VNA_SHELL_FUNCTION(cmd_help);
+#endif
 
 #pragma pack(push, 2)
 typedef struct {
@@ -3018,11 +3032,13 @@ static const VNAShellCommand commands[] =
     {"frequencies" , cmd_frequencies , 0},
     {"freq"        , cmd_freq        , CMD_WAIT_MUTEX|CMD_BREAK_SWEEP|CMD_RUN_IN_UI|CMD_RUN_IN_LOAD},
     {"sweep"       , cmd_sweep       , CMD_WAIT_MUTEX|CMD_BREAK_SWEEP|CMD_RUN_IN_UI|CMD_RUN_IN_LOAD},
+#ifndef DT_LITE_SMITH
     {"power"       , cmd_power       , CMD_RUN_IN_LOAD},
 #ifdef USE_VARIABLE_OFFSET
     {"offset"      , cmd_offset      , CMD_WAIT_MUTEX|CMD_RUN_IN_UI|CMD_RUN_IN_LOAD},
 #endif
     {"bandwidth"   , cmd_bandwidth   , CMD_RUN_IN_LOAD},
+#endif
 #ifdef __USE_RTC__
     {"time"        , cmd_time        , CMD_RUN_IN_UI},
 #endif
@@ -3031,11 +3047,13 @@ static const VNAShellCommand commands[] =
     {"sd_read"     , cmd_sd_read     , CMD_WAIT_MUTEX|CMD_BREAK_SWEEP|CMD_RUN_IN_UI|CMD_USE_BUS},
     {"sd_delete"   , cmd_sd_delete   , CMD_WAIT_MUTEX|CMD_BREAK_SWEEP|CMD_RUN_IN_UI|CMD_USE_BUS},
 #endif
-#ifdef __VNA_ENABLE_DAC__
+#if defined(__VNA_ENABLE_DAC__) && !defined(DT_LITE_SMITH)
     {"dac"         , cmd_dac         , CMD_RUN_IN_LOAD},
 #endif
     {"saveconfig"  , cmd_saveconfig  , CMD_RUN_IN_LOAD},
+#ifndef DT_LITE_SMITH
     {"clearconfig" , cmd_clearconfig , CMD_RUN_IN_LOAD},
+#endif
 #ifdef ENABLED_DUMP_COMMAND
     {"dump"        , cmd_dump        , CMD_WAIT_MUTEX|CMD_BREAK_SWEEP},
 #endif
@@ -3055,7 +3073,9 @@ static const VNAShellCommand commands[] =
     {"test"        , cmd_test        , 0},
 #endif
     {"touchcal"    , cmd_touchcal    , CMD_WAIT_MUTEX|CMD_BREAK_SWEEP},
+#ifndef DT_LITE_SMITH
     {"touchtest"   , cmd_touchtest   , CMD_WAIT_MUTEX|CMD_BREAK_SWEEP},
+#endif
     {"pause"       , cmd_pause       , CMD_BREAK_SWEEP|CMD_RUN_IN_UI|CMD_RUN_IN_LOAD},
     {"resume"      , cmd_resume      , CMD_WAIT_MUTEX|CMD_BREAK_SWEEP|CMD_RUN_IN_UI|CMD_RUN_IN_LOAD},
 #ifdef __SD_CARD_LOAD__
@@ -3080,7 +3100,9 @@ static const VNAShellCommand commands[] =
     {"release"     , cmd_release     , CMD_WAIT_MUTEX|CMD_BREAK_SWEEP|CMD_RUN_IN_UI},
 #endif
     {"vbat"        , cmd_vbat        , CMD_RUN_IN_LOAD},
+#ifndef DT_LITE_SMITH
     {"tcxo"        , cmd_tcxo        , CMD_RUN_IN_LOAD},
+#endif
     {"reset"       , cmd_reset       , CMD_WAIT_MUTEX|CMD_BREAK_SWEEP|CMD_RUN_IN_LOAD},
 #ifdef __USE_SMOOTH__
     {"smooth"      , cmd_smooth      , CMD_WAIT_MUTEX|CMD_BREAK_SWEEP|CMD_RUN_IN_UI|CMD_RUN_IN_LOAD},
@@ -3094,14 +3116,16 @@ static const VNAShellCommand commands[] =
     {"usart"       , cmd_usart       , CMD_WAIT_MUTEX|CMD_BREAK_SWEEP|CMD_RUN_IN_UI|CMD_RUN_IN_LOAD},
 #endif
 #endif
-#ifdef ENABLE_VBAT_OFFSET_COMMAND
+#if defined(ENABLE_VBAT_OFFSET_COMMAND) && !defined(DT_LITE_SMITH)
     {"vbat_offset" , cmd_vbat_offset , CMD_RUN_IN_LOAD},
 #endif
 #ifdef ENABLE_TRANSFORM_COMMAND
     {"transform"   , cmd_transform   , CMD_RUN_IN_LOAD},
 #endif
+#ifndef DT_LITE_SMITH
     {"threshold"   , cmd_threshold   , CMD_RUN_IN_LOAD},
     {"help"        , cmd_help        , 0},
+#endif
 #ifdef ENABLE_INFO_COMMAND
     {"info"        , cmd_info        , 0},
 #endif
@@ -3133,6 +3157,7 @@ static const VNAShellCommand commands[] =
     {NULL          , NULL            , 0}
 };
 
+#ifndef DT_LITE_SMITH
 VNA_SHELL_FUNCTION(cmd_help)
 {
   (void)argc;
@@ -3146,6 +3171,7 @@ VNA_SHELL_FUNCTION(cmd_help)
   shell_printf(VNA_SHELL_NEWLINE_STR);
   return;
 }
+#endif
 
 /*
  * VNA shell functions

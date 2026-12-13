@@ -547,6 +547,9 @@ void dt_ui_redraw(void);
 #define UI_BOX_H                LCD_HEIGHT
 #endif
 
+#if defined(__DT_LITE__) && defined(DT_LITE_SMITH)
+static void dtl_stock_str(int x, int y, const char *s);
+#endif
 // Draw message box function
 void ui_message_box(const char *header, const char *text, uint32_t delay) {
   button_t b;
@@ -582,7 +585,13 @@ static void getTouchPoint(uint16_t x, uint16_t y, const char *name, int16_t *dat
   lcd_set_colors(LCD_FG_COLOR, LCD_BG_COLOR);
   lcd_clear_screen();
   lcd_blitBitmap(x, y, TOUCH_MARK_W, TOUCH_MARK_H, (const uint8_t*)touch_bitmap);
+#if defined(__DT_LITE__) && defined(DT_LITE_SMITH)
+  char tb[28];
+  plot_printf(tb, sizeof tb, "TOUCH %s *", name);
+  dtl_stock_str(40, (LCD_HEIGHT - 12) / 2, tb);
+#else
   lcd_printf((LCD_WIDTH-FONT_STR_WIDTH(18))/2, (LCD_HEIGHT-FONT_GET_HEIGHT)/2, "TOUCH %s *", name);
+#endif
   // Wait release, and fill data
   touch_wait_release();
   data[0] = last_touch_x;
@@ -627,6 +636,7 @@ static void touch_position(int *x, int *y) {
   *y = ty;
 }
 
+#if !defined(__DT_LITE__) || !defined(DT_LITE_SMITH)
 void ui_touch_draw_test(void) {
   int x0, y0;
   int x1, y1;
@@ -651,6 +661,7 @@ void ui_touch_draw_test(void) {
   }
   UI_LANDSCAPE(false);
 }
+#endif
 
 #ifdef QR_CODE_DRAW
 // 31x31 QR code image
@@ -753,8 +764,12 @@ void ui_enter_dfu(void) {
   // leave a last message 
   UI_LANDSCAPE(true);
   lcd_clear_screen();
+#if defined(__DT_LITE__) && defined(DT_LITE_SMITH)
+  dtl_stock_str(x, y, "DFU: Device Firmware Update\nReset device to exit.");
+#else
   lcd_drawstring(x, y, "DFU: Device Firmware Update Mode\n"
                        "To exit DFU mode, please reset device yourself.");
+#endif
   boardDFUEnter();
 }
 #endif

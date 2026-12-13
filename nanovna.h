@@ -123,7 +123,7 @@
 #undef __USE_GRID_VALUES__
 #undef __CAPTURE_RLE8__
 #undef DT_LITE_VERSION
-#define DT_LITE_VERSION "LITE 0.16 - Extended Charts"
+#define DT_LITE_VERSION "V2.0 - NanoVNA-H"
 #endif
 // Add Z normalization feature
 //#define __VNA_Z_RENORMALIZATION__

@@ -2582,6 +2582,27 @@ L_NOINLINE static void l_qr_block(int x, int y, const dt_qr_t *q, int scale, con
 static void l_about_screen(void) {
   l_title0("ABOUT");
   l_clr();
+#ifdef DT_LITE_SMITH
+  // NorthernStudios DipStick V2 badge + header
+  l_fa(12, 28, 42, 42);
+  l_text(33, 40, 1, 2, T->on_accent, T->accent, "NS");
+  l_t2(64, 28, T->strong, "DipStick V2");
+  l_t1(64, 50, T->text, "by NorthernStudios");
+  l_t1(64, 63, T->muted, DT_LITE_VERSION);
+  l_hline(77, T->border);
+  l_lines(12, 82, T->muted, 12, "GPLv3 " MDOT " Fork of DipStick (DT).\nBuilt on NanoVNA-D (DiSlord)\n& NanoVNA (edy555).");
+  l_tc1(L_W / 2, 125, T->strong, "GitHub & Source (Scan):");
+  const int scale = 3, side = (dt_qr_ns_profile.n + 4) * scale, gap = (L_W - 2 * side) / 3;
+  l_qr_block(gap, 141, &dt_qr_ns_profile, scale, "@uzzambutt");
+  l_qr_block(L_W - gap - side, 141, &dt_qr_ns_repo, scale, "DipStickV2 Repo");
+  if (L.about_taps >= 5) {
+    int sx = 8, sy = 79, sw = L_W - 16, sh = 43;
+    l_bg(sx, sy, sw, sh);
+    l_frame(sx, sy, sw, sh, 3, T->accent);
+    l_frame(sx + 6, sy + 6, sw - 12, sh - 12, 1, T->accent);
+    l_text(L_W / 2, sy + (sh - l_font_h(2)) / 2, 1, 2, T->accent_text, T->bg, "NORTHERN STUDIOS");
+  }
+#else
   // H4 DT square badge + title
   l_fa(12, 28, 42, 42);
   l_text(33, 40, 1, 2, T->on_accent, T->accent, "DT");
@@ -2590,7 +2611,7 @@ static void l_about_screen(void) {
   l_t1(64, 63, T->muted, DT_LITE_VERSION);
   l_hline(78, T->border);
   l_lines(12, 84, T->muted, 13, "Free and open source (GPL).\nBuilt on NanoVNA-D by DiSlord,\nfrom NanoVNA by edy555.");
-#if !defined(DT_DEBUG) || defined(DT_LITE_SMITH)
+#ifndef DT_DEBUG
   l_tc1(L_W / 2, 132, T->strong, "Enjoying DipStick? Scan:");
   const int scale = 3, side = (dt_qr_coffee.n + 4) * scale, gap = (L_W - 2 * side) / 3;
   l_qr_block(gap, 148, &dt_qr_coffee, scale, "Buy me a coffee");
@@ -2603,6 +2624,7 @@ static void l_about_screen(void) {
     l_frame(sx + 6, sy + 6, sw - 12, sh - 12, 1, T->accent);
     l_text(L_W / 2, sy + (sh - l_font_h(2)) / 2, 1, 2, T->accent_text, T->bg, "DUDE APPROVED");
   }
+#endif
   l_keys("BACK", NULL, NULL, NULL);                 // back to Settings
 }
 

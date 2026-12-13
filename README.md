@@ -1,11 +1,11 @@
-# NanoVNA-H (2.8") DipStick Lite — Extended Charts & RF Tools
+# NorthernStudios-DipStickV2 (NanoVNA-H 2.8")
 
-An independent **NanoVNA-H (2.8" STM32F072)** fork of [NanoVNA-DipStick](https://github.com/HamRadioDude/NanoVNA-DipStick) by HamRadioDude, built on [NanoVNA-D](https://github.com/DiSlord/NanoVNA-D) by DiSlord and the original [NanoVNA](https://github.com/ttrftech/NanoVNA) by edy555.
+An independent **2.8" NanoVNA-H (`STM32F072`)** fork by **[NorthernStudios (@uzzambutt)](https://github.com/uzzambutt)**, forked from [NanoVNA-DipStick](https://github.com/HamRadioDude/NanoVNA-DipStick) by HamRadioDude, built on [NanoVNA-D](https://github.com/DiSlord/NanoVNA-D) by DiSlord and the original [NanoVNA](https://github.com/ttrftech/NanoVNA) by edy555.
 
 Turn your 2.8" NanoVNA-H into a portrait, handheld antenna & RF analyzer—hold it with the ports on top, pick a band or custom frequency span, and inspect SWR, Smith, R + jX, Return Loss (LogMag), S21 Through, L-Match matching networks, coax length/loss, and impedance in DipStick's smooth Atkinson Hyperlegible fonts.
 
 > **Hardware target:** **2.8" NanoVNA-H (`STM32F072`, 128 KB flash)** only. Never flash this `.bin` onto a NanoVNA-H4, F V2, or V2_2.
-> **Bug reports & feature requests for this fork:** please open an issue on **[uzzambutt/NanoVNA-DipStick-NS/issues](https://github.com/uzzambutt/NanoVNA-DipStick-NS/issues)** (not on upstream `HamRadioDude/NanoVNA-DipStick`).
+> **Bug reports & feature requests:** please open an issue on **[uzzambutt/NorthernStudios-DipStickV2/issues](https://github.com/uzzambutt/NorthernStudios-DipStickV2/issues)** (not on upstream `HamRadioDude/NanoVNA-DipStick`).
 
 | Main Menu (DAY White) | Antenna Check | S21 Through (PORT 2) | L-Match Calculator |
 |---|---|---|---|
@@ -95,7 +95,7 @@ Turn your 2.8" NanoVNA-H into a portrait, handheld antenna & RF analyzer—hold 
 |---|---|---|---|
 | ![Calibrate Ranges](doc/dt-lite/calibrate-setup.png) | ![Calibrate Open](doc/dt-lite/calibrate.png) | ![Wrong Part Warning](doc/dt-lite/calibrate-wrong-part.png) | ![Calibrated](doc/dt-lite/calibrate-done.png) |
 
-| Quick Reference Card | About Screen |
+| Quick Reference Card | About (NorthernStudios V2 + QR Codes) |
 |---|---|
 | ![Quick Ref](doc/dt-lite/quick-ref.png) | ![About](doc/dt-lite/about.png) |
 
@@ -178,10 +178,10 @@ dfu-util -d 0483:df11 -a 0 -s 0x08000000:leave -D build/H.bin
 Requires `arm-none-eabi-gcc` (tested with GCC 13.2.1):
 
 ```bash
-git clone -b extended-rf-tools https://github.com/uzzambutt/NanoVNA-DipStick-NS.git
-cd NanoVNA-DipStick-NS
+git clone -b extended-rf-tools https://github.com/uzzambutt/NorthernStudios-DipStickV2.git
+cd NorthernStudios-DipStickV2
 
-# Build the Extended NanoVNA-H firmware (build/H.bin)
+# Build NorthernStudios-DipStickV2 for NanoVNA-H (build/H.bin)
 make clean
 make -j4 TARGET=F072 SMITH=1
 
@@ -192,7 +192,7 @@ bash tools/check_lite.sh build/H.elf
 ### Memory Footprint (`TARGET=F072 SMITH=1`)
 | Region | Used | Capacity | Free |
 |---|---|---|---|
-| **Flash** (below calibration storage at `0x08018000`) | `97,938` B | `98,304` B (96 KB) | **`366` B** |
+| **Flash** (below calibration storage at `0x08018000`) | `98,030` B | `98,304` B (96 KB) | **`274` B** |
 | **RAM** | `15,376` B | `16,384` B (16 KB) | **`1,008` B** |
 | **USB Symbol Contract** (`tools/check_lite.sh`) | — | — | **`0 problem(s)`** |
 

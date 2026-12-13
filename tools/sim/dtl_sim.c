@@ -374,7 +374,7 @@ static void lcd_line(int x0, int y0, int x1, int y1) {
 }
 #define plot_printf snprintf
 #ifdef DT_LITE_SMITH
-#define DT_LITE_VERSION "LITE 0.16 - Extended Charts"
+#define DT_LITE_VERSION "V2.0 - NanoVNA-H"
 #else
 #define DT_LITE_VERSION "LITE 0.16"
 #endif
@@ -865,8 +865,12 @@ int main(int argc, char **argv) {
     sim_touch_stuck = 0;
     for (int g = 0; g < 6; g++) { operation_requested |= OP_TOUCH; dt_ui_input(); }
     expect("freed: lifted, nothing else happened", L.view == LV_MENU && !sim_finger_down()); }
-  L.sel = LM_SET; push(); L.sel = SX(LM_ABOUT); push(); for (int i = 0; i < 5; i++) tap(120, 160);
-  expect("DUDE APPROVED after 5 taps", L.about_taps == 5); screen("about");
+  L.sel = LM_SET; push(); L.sel = SX(LM_ABOUT); push();
+#ifdef DT_LITE_SMITH
+  screen("about_clean");
+#endif
+  for (int i = 0; i < 5; i++) tap(120, 160);
+  expect("easter egg banner after 5 taps", L.about_taps == 5); screen("about");
   keyl("BACK"); expect("BACK on About: Settings, on About", L.view == LV_SETTINGS && L.sel == SX(LM_ABOUT));
   for (int g = 0; g < 4 && L.view != LV_MENU; g++) long_push();
 #ifdef DT_LITE_SMITH

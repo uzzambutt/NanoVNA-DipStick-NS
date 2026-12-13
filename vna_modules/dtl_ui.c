@@ -546,17 +546,21 @@ L_NOINLINE static void l_tf4(uint32_t xy, uint32_t spec, pixel_t fg, const char 
           fg, (spec & 64) ? T->panel : T->bg, (int)(spec >> 7), s);
 }
 
-L_NOINLINE static void l_fmt_mhz(char *b, int n, freq_t f) { plot_printf(b, n, "%.3f MHz", (float)f / 1e6f); }
+#ifndef ARG_F
+#define ARG_F(x) (x)
+#endif
+
+L_NOINLINE static void l_fmt_mhz(char *b, int n, freq_t f) { plot_printf(b, n, "%.3f MHz", ARG_F((float)f / 1e6f)); }
 L_NOINLINE static void l_fmt_swr(char *b, int n, float v) {
-  if (v > 0 && v < 9.995f) plot_printf(b, n, "%.2f", v); else strcpy(b, "HI");
+  if (v > 0 && v < 9.995f) plot_printf(b, n, "%.2f", ARG_F(v)); else strcpy(b, "HI");
 }
 L_NOINLINE static void l_fmt_z(char *b, int n, const char *pfx, float r, float x) {
-  plot_printf(b, n, "%s%.1f %s j%.1f " OHM, pfx, r, x < 0 ? MINUS : "+", x < 0 ? -x : x);
+  plot_printf(b, n, "%s%.1f %s j%.1f " OHM, pfx, ARG_F(r), x < 0 ? MINUS : "+", ARG_F(x < 0 ? -x : x));
 }
 L_NOINLINE static void l_fmt_rl(char *b, int n, const char *pfx, float v) {
   if (v > 1.0005f && v < 99.0f) {
     float g = (v - 1.0f) / (v + 1.0f);
-    plot_printf(b, n, "%s%.1f dB", pfx, -2.0f * vna_log10f_x_10(g));
+    plot_printf(b, n, "%s%.1f dB", pfx, ARG_F(-2.0f * vna_log10f_x_10(g)));
   } else strcpy(b, *pfx ? "" : "-");
 }
 #ifdef DT_LITE_SMITH
@@ -572,14 +576,14 @@ L_NOINLINE static void l_fmt_lc(char *b, int n, freq_t f, float x) {
   float w = 6.2831853f * (float)f;
   if (x > 0.0f) {
     float lh = x / w;
-    if (lh < 1e-6f)      plot_printf(b, n, "L %.1f nH", lh * 1e9f);
-    else if (lh < 1e-3f) plot_printf(b, n, "L %.2f uH", lh * 1e6f);
-    else                 plot_printf(b, n, "L %.2f mH", lh * 1e3f);
+    if (lh < 1e-6f)      plot_printf(b, n, "L %.1f nH", ARG_F(lh * 1e9f));
+    else if (lh < 1e-3f) plot_printf(b, n, "L %.2f uH", ARG_F(lh * 1e6f));
+    else                 plot_printf(b, n, "L %.2f mH", ARG_F(lh * 1e3f));
   } else {
     float cf = 1.0f / (w * (-x));
-    if (cf < 1e-9f)      plot_printf(b, n, "C %.1f pF", cf * 1e12f);
-    else if (cf < 1e-6f) plot_printf(b, n, "C %.2f nF", cf * 1e9f);
-    else                 plot_printf(b, n, "C %.2f uF", cf * 1e6f);
+    if (cf < 1e-9f)      plot_printf(b, n, "C %.1f pF", ARG_F(cf * 1e12f));
+    else if (cf < 1e-6f) plot_printf(b, n, "C %.2f nF", ARG_F(cf * 1e9f));
+    else                 plot_printf(b, n, "C %.2f uF", ARG_F(cf * 1e6f));
   }
 }
 // Format 2:1 SWR bandwidth from L.res.bw_lo / bw_hi
@@ -587,7 +591,7 @@ L_NOINLINE static void l_fmt_bw(char *b, int n, const dt_result_t *r) {
   if (!(r->flags & 0x04) || r->bw_hi <= r->bw_lo) { strcpy(b, "-"); return; }
   freq_t bw = r->bw_hi - r->bw_lo;
   bool clipped = (r->flags & 0x18) != 0;
-  if (bw >= 1000000) plot_printf(b, n, "%s%.2f MHz", clipped ? ">" : "", bw / 1e6f);
+  if (bw >= 1000000) plot_printf(b, n, "%s%.2f MHz", clipped ? ">" : "", ARG_F(bw / 1e6f));
   else               plot_printf(b, n, "%s%u kHz",   clipped ? ">" : "", (unsigned)(bw / 1000));
 }
 // Return 10^(-db100 / 1000) * 100 (% power kept) without pulling powf from libm
@@ -1525,10 +1529,10 @@ L_NOINLINE static void l_swr_grid(int gy, int gh, int16_t *grid, pixel_t *gcol) 
 L_NOINLINE static void l_mhz_axis(int gx, int y, int gw) {
   if (l_live || frequency1 <= frequency0) return;
   char b[16];
-  plot_printf(b, sizeof b, "%.3f", (float)frequency0 / 1e6f);
+  plot_printf(b, sizeof b, "%.3f", ARG_F((float)frequency0 / 1e6f));
   l_t1(gx, y, T->muted, b);
   l_tc1(gx + gw / 2, y, T->muted, "MHz");
-  plot_printf(b, sizeof b, "%.3f", (float)frequency1 / 1e6f);
+  plot_printf(b, sizeof b, "%.3f", ARG_F((float)frequency1 / 1e6f));
   l_tr1(gx + gw, y, T->muted, b);
 }
 
@@ -1610,7 +1614,7 @@ static void l_chart_hero(int mk) {
 #ifdef DT_LITE_SMITH
   if (L.view == LV_LOGMAG) {
     float db = l_s11_db(mk);
-    plot_printf(b, sizeof b, "%.1f", db);
+    plot_printf(b, sizeof b, "%.1f", ARG_F(db));
     l_tf4(L_XY(L_W - 8, L_BAR_H + 4), L_TF(2, 2, 54, 1), db <= -14.0f ? T->good : db <= -9.5f ? T->text : T->warn, b);
   } else
 #endif
@@ -1669,7 +1673,7 @@ static void l_check_screen(void) {
   }
   int y = L_BAR_H + hh;   // 88 (Extended) or 92 (standard)
   if (ok) {
-    plot_printf(b, sizeof b, "%.2f at %.3f", L.res.swr, (float)L.res.f_dip / 1e6f);
+    plot_printf(b, sizeof b, "%.2f at %.3f", ARG_F(L.res.swr), ARG_F((float)L.res.f_dip / 1e6f));
     l_row_r(y, rh, 8, "BEST SWR", b, T->text, true); y += rh;
     l_fmt_z(b, sizeof b, "", t_r, t_x);
 #ifdef DT_LITE_SMITH
@@ -1721,14 +1725,14 @@ static void l_check_screen(void) {
     else if (L.res.flags & 0x02) { strcpy(b, "LENGTHEN"); icon = 1; }
     else if (pct < 0.3f)         { strcpy(b, "ON TARGET"); icon = 2; }
     else {
-      plot_printf(b, sizeof b, "%s %.1f%%", ratio < 1.0f ? "SHORTEN" : "LENGTHEN", pct);
+      plot_printf(b, sizeof b, "%s %.1f%%", ratio < 1.0f ? "SHORTEN" : "LENGTHEN", ARG_F(pct));
       icon = ratio < 1.0f ? -1 : 1;
     }
     ac = icon == 2 ? T->good : T->accent_text;
     if (L.res.flags & 0x03) sub = "dip is outside the sweep";
     else if (icon == -1 || icon == 1) {
       freq_t diff = L.res.f_dip > target ? L.res.f_dip - target : target - L.res.f_dip;
-      if (diff >= 1000000) plot_printf(subbuf, sizeof subbuf, "dip %.2f MHz %s", diff / 1e6f, icon < 0 ? "below" : "above");
+      if (diff >= 1000000) plot_printf(subbuf, sizeof subbuf, "dip %.2f MHz %s", ARG_F(diff / 1e6f), icon < 0 ? "below" : "above");
       else                 plot_printf(subbuf, sizeof subbuf, "dip %u kHz %s", (unsigned)(diff / 1000), icon < 0 ? "below" : "above");
       sub = subbuf;
     }
@@ -1794,7 +1798,7 @@ static void l_tune_screen(void) {
   const char *tag = !ok ? "HIGH" : L.tune_swr <= 1.5f ? "GOOD" : L.tune_swr <= 2.0f ? "OK" : "HIGH";
   l_tf4(L_XY(L_W - 8, L_BAR_H + 8), L_TF(2, 2, 72, 1), ok ? l_swr_color(L.tune_swr) : T->warn, tag);
   b[0] = 0;
-  if (L.tune_best > 0 && L.tune_best < 9.995f) plot_printf(b, sizeof b, "best %.2f", L.tune_best);
+  if (L.tune_best > 0 && L.tune_best < 9.995f) plot_printf(b, sizeof b, "best %.2f", ARG_F(L.tune_best));
   l_tf4(L_XY(L_W - 8, L_BAR_H + (hh == 68 ? 30 : 32)), L_TF(2, 1, 76, 1), T->muted, b);
   l_draw_stars_bg(L_W - 74, L_BAR_H + (hh == 68 ? 48 : 50), ok ? l_stars(L.tune_swr) : 0, T->panel);
   int y = L_BAR_H + hh;   // 88 (Extended) or 92 (standard)
@@ -1816,7 +1820,7 @@ static void l_tune_screen(void) {
     float g = (L.tune_swr - 1.0f) / (L.tune_swr + 1.0f);
     float rl = L.tune_swr > 1.0005f ? -2.0f * vna_log10f_x_10(g) : 60.0f;
     float fwd = l_fwd_pct(L.tune_swr);
-    plot_printf(b, sizeof b, "%.1f dB " MDOT " %.0f%% fwd", rl, fwd);
+    plot_printf(b, sizeof b, "%.1f dB " MDOT " %.0f%% fwd", ARG_F(rl), ARG_F(fwd));
   } else strcpy(b, "-");
   l_row_r(y, 15, 8, "RL / POWER", b, T->text, true); y += 19;
 #else
@@ -1853,7 +1857,7 @@ static void l_tune_screen(void) {
     l_tr1(mx + mw, my + mh + 5, T->muted, "3+");
   }
 #ifdef DT_LITE_SMITH
-  if (ok) plot_printf(b, sizeof b, "Reflected: %.1f%%", 100.0f - l_fwd_pct(L.tune_swr));
+  if (ok) plot_printf(b, sizeof b, "Reflected: %.1f%%", ARG_F(100.0f - l_fwd_pct(L.tune_swr)));
   else strcpy(b, "Reflected: -");
   l_tf4(L_XY(8, 265), L_TF(0, 1, L_W - 16, 0), T->muted, b);
 #endif
@@ -1897,9 +1901,9 @@ L_NOINLINE static void l_chart_screen(void) {
 #ifdef DT_LITE_SMITH
   if (!l_live && frequency1 > frequency0) {
     char b[16];
-    plot_printf(b, sizeof b, "%.3f", (float)frequency0 / 1e6f);
+    plot_printf(b, sizeof b, "%.3f", ARG_F((float)frequency0 / 1e6f));
     l_t1(gx, gy + gh + 4, T->muted, b);
-    plot_printf(b, sizeof b, "%.3f", (float)frequency1 / 1e6f);
+    plot_printf(b, sizeof b, "%.3f", ARG_F((float)frequency1 / 1e6f));
     l_tr1(gx + gw, gy + gh + 4, T->muted, b);
     l_pill(76, gy + gh + 2, 42, 16, "MIN", false);
     const char *hl = !l_ghost_ok() ? "HOLD" : L.ghost_env ? "CLR" : "ENV";
@@ -2199,9 +2203,9 @@ L_NOINLINE static void l_logmag_screen(void) {
     for (int k = 0; k < 5; k++)
       l_tr1(gx - 3, gy + 1 + k * (gh - 3) / 4 - 5, k == 1 ? T->two_line : T->muted, lbl[k]);
     if (frequency1 > frequency0) {
-      plot_printf(b, sizeof b, "%.3f", (float)frequency0 / 1e6f);
+      plot_printf(b, sizeof b, "%.3f", ARG_F((float)frequency0 / 1e6f));
       l_t1(gx, gy + gh + 4, T->muted, b);
-      plot_printf(b, sizeof b, "%.3f", (float)frequency1 / 1e6f);
+      plot_printf(b, sizeof b, "%.3f", ARG_F((float)frequency1 / 1e6f));
       l_tr1(gx + gw, gy + gh + 4, T->muted, b);
       l_pill(104, gy + gh + 2, 46, 16, "MIN", false);
     }
@@ -2245,18 +2249,18 @@ L_NOINLINE static void l_s21_screen(void) {
     l_tf4(L_XY(8, L_BAR_H + 4), L_TF(0, 2, 126, 1), T->strong, b);
     if (phs) {
       float deg = l_s21_phase_deg(L.marker);
-      plot_printf(b, sizeof b, "%+.1f", deg);
+      plot_printf(b, sizeof b, "%+.1f", ARG_F(deg));
       l_tf4(L_XY(L_W - 8, L_BAR_H + 4), L_TF(2, 2, 74, 1), T->accent_text, b);
-      plot_printf(b, sizeof b, "S21 %.1f dB", db);
+      plot_printf(b, sizeof b, "S21 %.1f dB", ARG_F(db));
       l_tf4(L_XY(8, L_BAR_H + 29), L_TF(0, 1, 120, 1), T->text, b);
       l_tf4(L_XY(L_W - 8, L_BAR_H + 29), L_TF(2, 1, 98, 1), T->muted, "PHASE +-180" DEG);
     } else {
-      plot_printf(b, sizeof b, "%.1f dB", db);
+      plot_printf(b, sizeof b, "%.1f dB", ARG_F(db));
       l_tf4(L_XY(L_W - 8, L_BAR_H + 4), L_TF(2, 2, 74, 1), db >= -3.0f ? T->good : db >= -20.0f ? T->text : T->warn, b);
       if (bw > 0.0f) {
-        if (bw >= 1e6f) plot_printf(b, sizeof b, "BW %.2fM Q%.0f", bw / 1e6f, qv);
-        else            plot_printf(b, sizeof b, "BW %.0fk Q%.0f", bw / 1e3f, qv);
-      } else plot_printf(b, sizeof b, "Peak %.1f dB", pk);
+        if (bw >= 1e6f) plot_printf(b, sizeof b, "BW %.2fM Q%.0f", ARG_F(bw / 1e6f), ARG_F(qv));
+        else            plot_printf(b, sizeof b, "BW %.0fk Q%.0f", ARG_F(bw / 1e3f), ARG_F(qv));
+      } else plot_printf(b, sizeof b, "Peak %.1f dB", ARG_F(pk));
       l_tf4(L_XY(8, L_BAR_H + 29), L_TF(0, 1, 126, 1), T->text, b);
       bool ref = l_s21_ref_valid();
       l_tf4(L_XY(L_W - 8, L_BAR_H + 29), L_TF(2, 1, 94, 1), ref ? T->good : T->muted, ref ? "THRU 0 dB" : "RAW (THRU)");
@@ -2270,9 +2274,9 @@ L_NOINLINE static void l_s21_screen(void) {
     for (int k = 0; k < 5; k++)
       l_tr1(gx - 3, gy + 1 + k * (gh - 3) / 4 - 5, (phs && k == 2) ? T->two_line : T->muted, lbl[k]);
     if (frequency1 > frequency0) {
-      plot_printf(b, sizeof b, "%.3f", (float)frequency0 / 1e6f);
+      plot_printf(b, sizeof b, "%.3f", ARG_F((float)frequency0 / 1e6f));
       l_t1(gx, gy + gh + 4, T->muted, b);
-      plot_printf(b, sizeof b, "%.3f", (float)frequency1 / 1e6f);
+      plot_printf(b, sizeof b, "%.3f", ARG_F((float)frequency1 / 1e6f));
       l_tr1(gx + gw, gy + gh + 4, T->muted, b);
       l_pill(76, gy + gh + 2, 44, 16, "PEAK", false);
       l_pill(124, gy + gh + 2, 46, 16, phs ? "MAG" : "PHS", phs);
@@ -2299,10 +2303,10 @@ static void l_custom_screen(void) {
   l_title0("CUSTOM SWEEP");
   l_clr();
   l_hero(52);
-  plot_printf(b, sizeof b, "%.3f " NDASH " %.3f MHz", L.cust_f0 / 1e6f, L.cust_f1 / 1e6f);
+  plot_printf(b, sizeof b, "%.3f " NDASH " %.3f MHz", ARG_F(L.cust_f0 / 1e6f), ARG_F(L.cust_f1 / 1e6f));
   l_tp2(10, L_BAR_H + 6, T->strong, b);
   freq_t sp = L.cust_f1 > L.cust_f0 ? L.cust_f1 - L.cust_f0 : 0;
-  if (sp >= 1000000) plot_printf(b, sizeof b, "SPAN %.2f MHz", sp / 1e6f);
+  if (sp >= 1000000) plot_printf(b, sizeof b, "SPAN %.2f MHz", ARG_F(sp / 1e6f));
   else               plot_printf(b, sizeof b, "SPAN %u kHz", (unsigned)(sp / 1000));
   l_tp1(10, L_BAR_H + 32, T->muted, b);
   // START & STOP tappable accent boxes
@@ -2358,7 +2362,7 @@ static void l_match_screen(void) {
   l_hero(54);
   l_fmt_mhz(b, sizeof b, L.match_f);
   l_tp2(10, L_BAR_H + 5, T->strong, b);
-  plot_printf(b, sizeof b, "-> %.0f " OHM, z0);
+  plot_printf(b, sizeof b, "-> %.0f " OHM, ARG_F(z0));
   l_text(L_W - 10, L_BAR_H + 5, 2, 2, T->accent_text, T->panel, b);
   l_fmt_z(b, sizeof b, "Load ", L.match_r, L.match_x);
   l_tp1(10, L_BAR_H + 32, T->text, b);
@@ -2452,9 +2456,9 @@ L_NOINLINE static void l_ref_screen(void) {
     l_t1(10, y + 3, c, b);
     l_fmt_rl(b, sizeof b, "", s);
     l_tr1(106, y + 3, T->text, b);
-    plot_printf(b, sizeof b, "%.1f%%", fwd);
+    plot_printf(b, sizeof b, "%.1f%%", ARG_F(fwd));
     l_tr1(172, y + 3, c, b);
-    plot_printf(b, sizeof b, "%.1f%%", 100.0f - fwd);
+    plot_printf(b, sizeof b, "%.1f%%", ARG_F(100.0f - fwd));
     l_tr1(L_W - 10, y + 3, T->muted, b);
     l_hline(y + 18, T->rule);
   }
@@ -2466,13 +2470,13 @@ L_NOINLINE static void l_ref_screen(void) {
   l_fp(6, cy, L_W - 12, 65);
   l_fr1(6, cy, L_W - 12, 65);
   l_fa(6, cy, 4, 65);
-  plot_printf(b, sizeof b, "CUT LENGTH @ %.3f MHz", fm);
+  plot_printf(b, sizeof b, "CUT LENGTH @ %.3f MHz", ARG_F(fm));
   l_tp1(14, cy + 4, T->accent_text, b);
   l_tp1(14, cy + 19, T->muted, "1/2 Dipole");
-  plot_printf(b, sizeof b, "%.1f ft (%.2f m)", dip_ft, dip_m);
+  plot_printf(b, sizeof b, "%.1f ft (%.2f m)", ARG_F(dip_ft), ARG_F(dip_m));
   l_text(L_W - 12, cy + 19, 2, 1, T->strong, T->panel, b);
   l_tp1(14, cy + 34, T->muted, "1/4 Vert / Leg");
-  plot_printf(b, sizeof b, "%.1f ft (%.2f m)", dip_ft * 0.5f, dip_m * 0.5f);
+  plot_printf(b, sizeof b, "%.1f ft (%.2f m)", ARG_F(dip_ft * 0.5f), ARG_F(dip_m * 0.5f));
   l_text(L_W - 12, cy + 34, 2, 1, T->good, T->panel, b);
   l_tp1(14, cy + 49, T->muted, "Wire VF 0.95 (468/f ft)");
   l_keys("BACK", NULL, NULL, NULL);
@@ -2569,12 +2573,12 @@ L_NOINLINE static void l_lcr_screen(void) {
     float gr, gi, r, x;
     dt_point(L.marker, &gr, &gi, &r, &x);
     freq_t mf = getFrequency(L.marker);
-    plot_printf(b, sizeof b, "SERIES @ %.3f MHz", (float)mf / 1e6f);
+    plot_printf(b, sizeof b, "SERIES @ %.3f MHz", ARG_F((float)mf / 1e6f));
     l_tf4(L_XY(10, L_BAR_H + 5), L_TF(0, 1, 160, 1), T->muted, b);
     const char *kind = (x > 1.0f) ? "IND" : (x < -1.0f) ? "CAP" : "RES";
     l_tf4(L_XY(L_W - 10, L_BAR_H + 5), L_TF(2, 1, 44, 1), T->accent_text, kind);
     if (vna_isinff(r) || vna_isinff(x)) strcpy(b, "OPEN");
-    else if (x > -1.0f && x < 1.0f) plot_printf(b, sizeof b, "%.1f " OHM, r);
+    else if (x > -1.0f && x < 1.0f) plot_printf(b, sizeof b, "%.1f " OHM, ARG_F(r));
     else l_fmt_lc(b, sizeof b, mf, x);
     l_tf4(L_XY(10, L_BAR_H + 24), L_TF(0, 2, L_W - 20, 1), T->strong, b);
     if (vna_isinff(r) || vna_isinff(x)) {
@@ -2587,14 +2591,14 @@ L_NOINLINE static void l_lcr_screen(void) {
       float ax = x < 0.0f ? -x : x;
       float zm = vna_sqrtf(r * r + x * x);
       float ph = vna_atan2f_deg(x, r);
-      plot_printf(b, sizeof b, "%.1f " OHM, r);              l_rowt(80, "ESR (R)", b);
-      plot_printf(b, sizeof b, "%+.1f " OHM, x);             l_rowt(96, "REACTANCE (X)", b);
+      plot_printf(b, sizeof b, "%.1f " OHM, ARG_F(r));       l_rowt(80, "ESR (R)", b);
+      plot_printf(b, sizeof b, "%+.1f " OHM, ARG_F(x));      l_rowt(96, "REACTANCE (X)", b);
       if (ax < 1.0f) strcpy(b, "-");
-      else if (r > 0.05f && ax / r < 999.0f) plot_printf(b, sizeof b, "%.1f", ax / r);
+      else if (r > 0.05f && ax / r < 999.0f) plot_printf(b, sizeof b, "%.1f", ARG_F(ax / r));
       else strcpy(b, ">999");
       l_row(112, "Q FACTOR", b, T->good);
-      plot_printf(b, sizeof b, "%.1f " OHM, zm);             l_rowt(128, "IMPEDANCE |Z|", b);
-      plot_printf(b, sizeof b, "%+.1f" DEG, ph);             l_rowt(144, "PHASE", b);
+      plot_printf(b, sizeof b, "%.1f " OHM, ARG_F(zm));      l_rowt(128, "IMPEDANCE |Z|", b);
+      plot_printf(b, sizeof b, "%+.1f" DEG, ARG_F(ph));      l_rowt(144, "PHASE", b);
     }
     if (f_srf) l_fmt_mhz(b, sizeof b, f_srf); else strcpy(b, "None in span");
     l_row(160, "SELF-RES (SRF)", b, f_srf ? T->accent_text : T->muted);
@@ -2645,11 +2649,11 @@ L_NOINLINE static void l_tdr_screen(void) {
   } else {
     float dm = (float)mk * l_tdr_dmax / (float)(L_TDR_N - 1);
     float mag = l_tdr[mk] / 255.0f;
-    plot_printf(b, sizeof b, "%.1f %s", dm * u, un);
+    plot_printf(b, sizeof b, "%.1f %s", ARG_F(dm * u), un);
     l_tf4(L_XY(8, L_BAR_H + 4), L_TF(0, 2, 128, 1), T->strong, b);
-    plot_printf(b, sizeof b, "|G| %.2f", mag);
+    plot_printf(b, sizeof b, "|G| %.2f", ARG_F(mag));
     l_tf4(L_XY(L_W - 8, L_BAR_H + 4), L_TF(2, 2, 92, 1), mag >= 0.4f ? T->warn : T->good, b);
-    plot_printf(b, sizeof b, "Peak: %.1f %s (%.2f)", l_tdr_pk_m * u, un, l_tdr_pk_mag);
+    plot_printf(b, sizeof b, "Peak: %.1f %s (%.2f)", ARG_F(l_tdr_pk_m * u), un, ARG_F(l_tdr_pk_mag));
     l_tf4(L_XY(8, L_BAR_H + 29), L_TF(0, 1, L_W - 16, 1), T->accent_text, b);
   }
   int gx = 24, gy = 72, gw = L_W - 32, gh = 186;
@@ -2659,7 +2663,7 @@ L_NOINLINE static void l_tdr_screen(void) {
     l_tr1(gx - 3, gy + gh - 9, T->muted, "0");
     l_t1(gx, gy + gh + 4, T->muted, "0");
     if (L.tdr_ok) {
-      plot_printf(b, sizeof b, "%.0f%s", l_tdr_dmax * u, un);
+      plot_printf(b, sizeof b, "%.0f%s", ARG_F(l_tdr_dmax * u), un);
       l_tr1(gx + gw, gy + gh + 4, T->muted, b);
     }
     l_pill(72, gy + gh + 2, 46, 16, "PEAK", false);
@@ -2704,7 +2708,7 @@ L_NOINLINE static void l_xtal_screen(void) {
     float rm = il < 40.0f ? 2.0f * z0 * (vna_expf(il * 0.11512925f) - 1.0f) : 9999.0f;
     if (rm < 0.0f) rm = 0.0f;
     l_tf4(L_XY(10, L_BAR_H + 4), L_TF(0, 1, 130, 1), T->muted, "SERIES RES (Fs)");
-    plot_printf(b, sizeof b, "IL %.1f dB", il);
+    plot_printf(b, sizeof b, "IL %.1f dB", ARG_F(il));
     l_tf4(L_XY(L_W - 10, L_BAR_H + 4), L_TF(2, 1, 86, 1), il < 6.0f ? T->good : T->warn, b);
     l_fmt_mhz(b, sizeof b, fs);
     l_tf4(L_XY(10, L_BAR_H + 20), L_TF(0, 2, L_W - 20, 1), T->strong, b);
@@ -2713,14 +2717,14 @@ L_NOINLINE static void l_xtal_screen(void) {
     else strcpy(b, "Not in span");
     l_row(74, "PARALLEL (Fp)", b, fpi > pki ? T->warn : T->muted);
     if (bw > 0.0f) {
-      if (bw >= 1e6f) plot_printf(b, sizeof b, "%.3f MHz", bw / 1e6f);
-      else if (bw >= 1e3f) plot_printf(b, sizeof b, "%.2f kHz", bw / 1e3f);
-      else plot_printf(b, sizeof b, "%.0f Hz", bw);
+      if (bw >= 1e6f) plot_printf(b, sizeof b, "%.3f MHz", ARG_F(bw / 1e6f));
+      else if (bw >= 1e3f) plot_printf(b, sizeof b, "%.2f kHz", ARG_F(bw / 1e3f));
+      else plot_printf(b, sizeof b, "%.0f Hz", ARG_F(bw));
     } else strcpy(b, "-");
     l_rowt(90, "-3 dB BW", b);
-    if (rm < 9999.0f) plot_printf(b, sizeof b, "%.1f " OHM, rm); else strcpy(b, "HIGH");
+    if (rm < 9999.0f) plot_printf(b, sizeof b, "%.1f " OHM, ARG_F(rm)); else strcpy(b, "HIGH");
     l_rowt(106, "MOTIONAL Rm", b);
-    if (qv > 0.0f) plot_printf(b, sizeof b, "%.0f", qv); else strcpy(b, "-");
+    if (qv > 0.0f) plot_printf(b, sizeof b, "%.0f", ARG_F(qv)); else strcpy(b, "-");
     l_row(122, "Q FACTOR", b, T->good);
     bool ref = l_s21_ref_valid();
     l_row(138, "THRU REF", ref ? "THRU 0 dB" : "RAW (press THRU)", ref ? T->good : T->muted);
@@ -2807,7 +2811,7 @@ static void l_hf_screen(void) {
     int x = k < 5 ? 8 : 124, y = 198 + (k % 5) * 16;
     float s = l_hf_best(bi);
     l_t1(x, y, T->muted, dt_bands[bi].name);
-    if (s < 10.0f) plot_printf(b, sizeof b, "%.1f", s); else strcpy(b, "HIGH");
+    if (s < 10.0f) plot_printf(b, sizeof b, "%.1f", ARG_F(s)); else strcpy(b, "HIGH");
     l_tf4(L_XY(x + 104, y), L_TF(2, 1, 34, 0), s < 10.0f ? l_swr_color(s) : T->warn, b);
   }
 #ifdef DT_LITE_SMITH
@@ -2842,26 +2846,26 @@ static void l_cable_screen(void) {
 #endif
     float len = 299792458.0f * vf * L.cab.delay / 2;
     float v = feet ? len * 3.28084f : len;
-    plot_printf(b, sizeof b, v < 10.0f ? "%.2f" : "%.1f", v);
+    plot_printf(b, sizeof b, v < 10.0f ? "%.2f" : "%.1f", ARG_F(v));
     int w = l_text(8, L_BAR_H + 22, 0, 5, T->strong, T->panel, b);
     l_tp2(12 + w, L_BAR_H + 52, T->text, feet ? "ft" : "m");
     l_text(L_W - 8, L_BAR_H + 22, 2, 1, sh ? T->warn : T->good, T->panel, sh ? "SHORT" : "OPEN END");
     float alt = feet ? len : len * 3.28084f;
-    plot_printf(b, sizeof b, alt < 10.0f ? "%.2f %s" : "%.1f %s", alt, feet ? "m" : "ft");
+    plot_printf(b, sizeof b, alt < 10.0f ? "%.2f %s" : "%.1f %s", ARG_F(alt), feet ? "m" : "ft");
     l_text(L_W - 8, L_BAR_H + 56, 2, 1, T->muted, T->panel, b);
   }
   int y = L_BAR_H + 86;   // 106
 #ifdef DT_LITE_SMITH
   if (l_vf_on()) plot_printf(b, sizeof b, "Custom  VF 0.%02d", l_vf_hh());
-  else           plot_printf(b, sizeof b, "%s  VF %.2f", l_coax[ci].name, l_coax[ci].vf);
+  else           plot_printf(b, sizeof b, "%s  VF %.2f", l_coax[ci].name, ARG_F(l_coax[ci].vf));
   l_row(y, "COAX / VF (TAP)", b, T->accent_text); y += 16;
   bool ok = L.cab_done && (L.cab.flags & DT_CABLE_VALID) && !(L.cab.flags & (DT_CABLE_LOADED | DT_CABLE_ALIAS));
   l_row(y, "FAR END", !ok ? "-" : sh ? "short: a fault?" : "open", sh ? T->warn : T->text); y += 16;
-  if (ok) plot_printf(b, sizeof b, "%.1f" NDASH "%.1f dB", L.cab.loss_lo, L.cab.loss_hi);
+  if (ok) plot_printf(b, sizeof b, "%.1f" NDASH "%.1f dB", ARG_F(L.cab.loss_lo), ARG_F(L.cab.loss_hi));
   else strcpy(b, "-");
   l_row(y, "LOSS (TAP=TABLE)", b, ok ? T->accent_text : T->muted); y += 22;
 #else
-  plot_printf(b, sizeof b, "%s  VF %.2f", l_coax[ci].name, l_coax[ci].vf);
+  plot_printf(b, sizeof b, "%s  VF %.2f", l_coax[ci].name, ARG_F(l_coax[ci].vf));
   l_row(y, "COAX (jog)", b, T->accent_text); y += 16;
   bool ok = L.cab_done && (L.cab.flags & DT_CABLE_VALID) && !(L.cab.flags & (DT_CABLE_LOADED | DT_CABLE_ALIAS));
   l_row(y, "FAR END", !ok ? "-" : sh ? "short: a fault?" : "open", sh ? T->warn : T->text); y += 26;
@@ -2926,7 +2930,7 @@ static void l_coax_screen(void) {
   // Results
   l_tp1(10, L_BAR_H + 5, T->muted, "IMPEDANCE (Z0)");
   if (L.cx_z0 > 0) {
-    plot_printf(b, sizeof b, L.cx_z0 < 100 ? "%.1f" : "%.0f", L.cx_z0);
+    plot_printf(b, sizeof b, L.cx_z0 < 100 ? "%.1f" : "%.0f", ARG_F(L.cx_z0));
     int w = l_text(8, L_BAR_H + 22, 0, 5, T->strong, T->panel, b);
     l_tp2(12 + w, L_BAR_H + 52, T->text, OHM);
   } else {
@@ -2937,13 +2941,13 @@ static void l_coax_screen(void) {
   float len = l_cx_len_m();
   if (len > 0 && L.cx.delay > 0) {
     float vf = 2.0f * len / (299792458.0f * L.cx.delay);
-    plot_printf(b, sizeof b, "%.2f", vf);
+    plot_printf(b, sizeof b, "%.2f", ARG_F(vf));
     l_row(y, "VELOCITY FACTOR", b, vf < 0.3f || vf > 1.0f ? T->warn : T->accent_text); y += 16;
     plot_printf(b, sizeof b, "%d.%d %s", L.cx_len10 / 10, L.cx_len10 % 10, u);
     l_rowt(y, "LENGTH (YOURS)", b); y += 16;
     if (vf < 0.3f || vf > 1.0f) { l_t1(8, y + 4, T->warn, "VF unlikely: check length."); y += 16; }
   } else { l_row(y, "VELOCITY FACTOR", "enter a length", T->muted); y += 16; }
-  plot_printf(b, sizeof b, "%.1f ns", L.cx.delay * 0.5e9f);
+  plot_printf(b, sizeof b, "%.1f ns", ARG_F(L.cx.delay * 0.5e9f));
   l_rowt(y, "DELAY (ONE WAY)", b); y += 22;
   l_lines(8, y, T->muted, 14, "Z0 from open and short: needs no VF.\nMost coax is 50 or 75 " OHM ".");
   l_keys_m(feet ? "M" : "FT", NULL, "AGAIN");

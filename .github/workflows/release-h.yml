@@ -1,6 +1,7 @@
 # NorthernStudios-DipStickV2 (2.8" NanoVNA-H) automated build, simulator test & release workflow.
-# Builds TARGET=F072 SMITH=1, verifies tools/check_lite.sh and both Lite simulators under ASan/UBSan,
-# uploads NorthernStudios-DipStickV2.bin as an artifact, and publishes GitHub Releases on v* tags.
+# Builds TARGET=F072 SMITH=1, verifies tools/check_argf.py, tools/check_lite.sh, chprintf unit
+# tests, and both Lite simulators under ASan/UBSan, uploads firmware artifacts, and automatically
+# publishes GitHub Releases on v* tags.
 name: NorthernStudios-DipStickV2 Build & Release
 
 on:
@@ -20,6 +21,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install ARM GCC toolchain
         run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi
@@ -44,6 +47,13 @@ jobs:
           ./dtl_sim --check lite_golden.txt | tee sim_lite.log
           grep -q "ALL PASSED: 0 failure(s)" sim_lite.log
 
+      - name: Run chprintf ARG_F unit test & verify all %f calls
+        run: |
+          gcc -O1 -Wall -o /tmp/test_chprintf tools/test_chprintf.c -lm
+          /tmp/test_chprintf
+          python3 tools/check_argf.py
+          python3 tools/check_argf.py SMITH=1
+
       - name: Build NorthernStudios-DipStickV2 firmware (TARGET=F072 SMITH=1)
         run: |
           make clean
@@ -51,6 +61,7 @@ jobs:
           arm-none-eabi-size build/H.elf
           bash tools/check_lite.sh build/H.elf
           cp build/H.bin NorthernStudios-DipStickV2.bin
+          cp build/H.bin H.bin
           sha256sum NorthernStudios-DipStickV2.bin > NorthernStudios-DipStickV2.bin.sha256
           cat NorthernStudios-DipStickV2.bin.sha256
 
@@ -67,6 +78,7 @@ jobs:
           name: NorthernStudios-DipStickV2-firmware
           path: |
             NorthernStudios-DipStickV2.bin
+            H.bin
             NorthernStudios-DipStickV2.bin.sha256
           retention-days: 30
 
@@ -78,26 +90,55 @@ jobs:
           TAG="${GITHUB_REF_NAME}"
           SHA=$(awk '{print $1}' NorthernStudios-DipStickV2.bin.sha256)
           SIZE=$(stat -c %s NorthernStudios-DipStickV2.bin)
+          FREE=$((98304 - SIZE))
           cat > release_notes.md <<EOF
-          ## NorthernStudios-DipStickV2 ${TAG} (2.8" NanoVNA-H)
+          ## NorthernStudios DipStick V2 (${TAG}) — 2.8" NanoVNA-H
 
-          - **Target hardware:** 2.8" NanoVNA-H (\`STM32F072\`, 128 KB flash) only.
-          - **Binary size:** \`${SIZE}\` bytes (fits cleanly below calibration storage at \`0x08018000\`).
+          > **Hardware Warning:** Built exclusively for the **2.8" NanoVNA-H (\`STM32F072\`, 128 KB flash)**. Do **not** flash onto a NanoVNA-H4, F V2, or V2_2. Existing calibrations stored at \`0x08018000\` are preserved (do not perform a full-chip erase).
+
+          ### What's Inside
+          - **Full 4-Chart RF Suite:** SWR Chart (with **Fine \`1.0–2.0\` Zoom**, \`[HOLD]\` / live \`[ENV]\` min-SWR envelope, \`[MIN]\`), **Smith Chart**, **\`R + jX\` Chart**, and **LogMag S11** (\`0\` to \`-40 dB\`) with live equivalent **L / C** readout.
+          - **PORT 2 (\`S21\`) Through Analyzer:** \`0\` to \`-60 dB\` transmission sweep, 1-press RAM \`THRU 0 dB\` normalization, automatic **\`-3 dB\` Bandwidth & \`Q\`-factor**, \`[PEAK]\` jump, and **S21 Phase (\`±180°\`)** toggle.
+          - **4 Built-In RF Bench Instruments (RF Tools):**
+            - **CW RF Signal Generator** (\`50 kHz – 900 MHz\` on PORT 1, 2–8 mA drive, safe TX OFF default)
+            - **LCR / Component & Self-Resonant Frequency (SRF) Meter** with live reactance sparkline
+            - **Visual Cable Fault Graph (TDR)** (Hann-windowed IDFT, \`1×–8×\` zoom, ft/m, peak cursor)
+            - **Quartz Crystal (Xtal) Analyzer** (\`Fs\`, \`Fp\`, Insertion Loss, Motional \`Rm\`, \`-3 dB BW\`, \`Q\`)
+          - **Field-Ready Extras:** L-Match Network Calculator (\`50 Ω\` / \`75 Ω\`), Custom Sweep with presets, 12-band Coax Loss Table + Custom VF, VHF/UHF Multi-Band Scan, Quick Reference + **Dipole / \`¼λ\` Cut-Length Helper**, Grouped 4-Tab Band Picker, **5 Themes** (including **NanoVNA-H4 Daylight White**), H4 vector icons, \`NS\` status-bar branding, and full **NanoVNA-Saver / NanoVNA-App** USB compatibility.
+
+          ### Firmware Build Details
+          - **Files:** \`NorthernStudios-DipStickV2.bin\` (identical copy also attached as \`H.bin\`)
+          - **Binary size:** \`${SIZE}\` / \`98,304\` bytes (\`${FREE}\` bytes free below calibration storage at \`0x08018000\`)
           - **SHA-256:** \`${SHA}\`
 
-          ### Quick Flash (\`dfu-util\`)
-          \`\`\`bash
-          dfu-util -d 0483:df11 -a 0 -s 0x08000000:131072 -U h-backup.bin
-          dfu-util -d 0483:df11 -a 0 -s 0x08000000:leave -D NorthernStudios-DipStickV2.bin
-          \`\`\`
-          Or flash directly in Chrome/Edge via the built-in WebUSB DFU Flasher (\`docs/index.html\`).
+          ### How to Flash
+          - **Browser (Zero Install):** Open the included WebUSB STM32F072 DFU Flasher (\`docs/index.html\`) in Chrome or Edge.
+          - **Command Line (\`dfu-util\`):**
+            \`\`\`bash
+            # 1. Optional backup (128 KB including calibrations)
+            dfu-util -d 0483:df11 -a 0 -s 0x08000000:131072 -U h-backup.bin
+
+            # 2. Flash NorthernStudios-DipStickV2 (preserves calibrations at 0x08018000)
+            dfu-util -d 0483:df11 -a 0 -s 0x08000000:leave -D NorthernStudios-DipStickV2.bin
+            \`\`\`
+
+          ### Credits & License
+          Released under **GPLv3**. Built on [HamRadioDude/NanoVNA-DipStick](https://github.com/HamRadioDude/NanoVNA-DipStick) and [DiSlord/NanoVNA-D](https://github.com/DiSlord/NanoVNA-D) (based on edy555's NanoVNA). Maintained by **NorthernStudios** ([@uzzambutt](https://github.com/uzzambutt)).
           EOF
-          gh release create "$TAG" \
-            NorthernStudios-DipStickV2.bin \
-            NorthernStudios-DipStickV2.bin.sha256 \
-            --title "NorthernStudios-DipStickV2 ${TAG}" \
-            --notes-file release_notes.md || \
-          gh release upload "$TAG" \
-            NorthernStudios-DipStickV2.bin \
-            NorthernStudios-DipStickV2.bin.sha256 \
-            --clobber
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              NorthernStudios-DipStickV2.bin \
+              H.bin \
+              NorthernStudios-DipStickV2.bin.sha256 \
+              --clobber
+            gh release edit "$TAG" \
+              --title "NorthernStudios DipStick V2 (${TAG})" \
+              --notes-file release_notes.md
+          else
+            gh release create "$TAG" \
+              NorthernStudios-DipStickV2.bin \
+              H.bin \
+              NorthernStudios-DipStickV2.bin.sha256 \
+              --title "NorthernStudios DipStick V2 (${TAG})" \
+              --notes-file release_notes.md
+          fi

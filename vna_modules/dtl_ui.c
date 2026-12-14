@@ -621,7 +621,7 @@ L_NOINLINE static void l_ns_logo(int x, int y, int sz) {
 #define L_RLE_KEEP 16                         // run-length decoders kept between strips
 // Text at x (align: 0 left, 1 centre, 2 right), y = top of the letters
 #ifdef DT_LITE_SMITH
-DT_HOT __attribute__((noinline, used)) int l_text(int x, int y, int align, int size, pixel_t fg, pixel_t bg, const char *s) {
+__attribute__((noinline, used)) int l_text(int x, int y, int align, int size, pixel_t fg, pixel_t bg, const char *s) {
 #else
 DT_HOT static int l_text(int x, int y, int align, int size, pixel_t fg, pixel_t bg, const char *s) {
 #endif
@@ -671,6 +671,7 @@ DT_HOT static int l_text(int x, int y, int align, int size, pixel_t fg, pixel_t 
       if (g->w && gr0 < gr1) {
         const uint8_t *d = f->bits + g->off;
         int ox = gx + g->xo, oy = g->yo - bx.top - r0, gw = g->w;
+#ifndef DT_LITE_SMITH
         if (!f->rle) {
           // 2 pixels a byte: start straight at the first row in the strip
           for (int row = gr0; row < gr1; row++) {
@@ -683,8 +684,9 @@ DT_HOT static int l_text(int x, int y, int align, int size, pixel_t fg, pixel_t 
               if (a && (unsigned)(ox + col) < (unsigned)w) line[col] = ramp[a];
             }
           }
-#ifdef DT_LITE_SMITH
-        } else if (f->rle == 2) {
+        } else
+#else
+        if (f->rle == 2) {
           // 4 pixels a byte (2-bit, 4-level AA -> ramp[0/5/10/15])
           for (int row = gr0; row < gr1; row++) {
             if ((unsigned)(oy + row) >= (unsigned)rh) continue;
@@ -696,8 +698,9 @@ DT_HOT static int l_text(int x, int y, int align, int size, pixel_t fg, pixel_t 
               if (a && (unsigned)(ox + col) < (unsigned)w) line[col] = ramp[a];
             }
           }
+        } else
 #endif
-        } else {
+        {
           // Runs: byte = shade << 4 | (length - 1). Walk them in order, keeping
           // row and column as we go (the H's chip has no divide instruction)
           bool keep = k < L_RLE_KEEP;

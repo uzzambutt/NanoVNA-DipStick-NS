@@ -1127,7 +1127,10 @@ volatile uint16_t wait_count = 0;
 // i2s buffer must be 2x size (for process one while next buffer filled by DMA)
 static audio_sample_t rx_buffer[AUDIO_BUFFER_LEN * 2];
 
-DT_HOT void i2s_lld_serve_rx_interrupt(uint32_t flags) {
+#if defined(__OPTIMIZE_SIZE__) && !defined(__clang__)
+__attribute__((optimize("O2")))
+#endif
+void i2s_lld_serve_rx_interrupt(uint32_t flags) {
 //if ((flags & (STM32_DMA_ISR_TCIF|STM32_DMA_ISR_HTIF)) == 0) return;
   uint16_t wait = wait_count;
   if (wait == 0 || chVTGetSystemTimeX() < ready_time) return;

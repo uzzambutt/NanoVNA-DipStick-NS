@@ -22,8 +22,9 @@
 #include "ch.h"
 
 // Code that runs for every sweep point or every pixel: kept at -O2 when the
-// rest is built for size (-Os, DipStick Lite). No effect on an -O2 build.
-#if defined(__OPTIMIZE_SIZE__) && !defined(__clang__)
+// rest is built for size (-Os, DipStick Lite). In SMITH=1 (-Oz), only the
+// real-time I2S DMA ISR stays at -O2 so the full RF Tools suite fits comfortably.
+#if defined(__OPTIMIZE_SIZE__) && !defined(__clang__) && !defined(DT_LITE_SMITH)
 #define DT_HOT __attribute__((optimize("O2")))
 #else
 #define DT_HOT

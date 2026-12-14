@@ -181,8 +181,8 @@ bash tools/check_lite.sh build/H.elf
 ### Memory Footprint (`TARGET=F072 SMITH=1`)
 | Region | Used | Capacity | Free |
 |---|---|---|---|
-| **Flash** (below calibration storage at `0x08018000`) | `98,202` B | `98,304` B (96 KB) | **`102` B** |
-| **RAM** | `15,424` B | `16,384` B (16 KB) | **`960` B** |
+| **Flash** (below calibration storage at `0x08018000`) | `97,422` B | `98,304` B (96 KB) | **`882` B** |
+| **RAM** | `15,416` B | `16,384` B (16 KB) | **`968` B** |
 | **USB Symbol Contract** (`tools/check_lite.sh`) | — | — | **`0 problem(s)`** |
 
 ### GitHub Actions Automated Builds & Releases

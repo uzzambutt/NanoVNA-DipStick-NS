@@ -123,7 +123,7 @@
 #undef __USE_GRID_VALUES__
 #undef __CAPTURE_RLE8__
 #undef DT_LITE_VERSION
-#define DT_LITE_VERSION "V2.0 - NanoVNA-H"
+#define DT_LITE_VERSION "v2.1 - NanoVNA-H"
 #endif
 // Add Z normalization feature
 //#define __VNA_Z_RENORMALIZATION__
@@ -1035,8 +1035,8 @@ typedef struct {
   freq_t lo, hi;
   const char *name;
 } dt_band_t;
-#ifdef DT_V2
-#define DT_BAND_COUNT     26   // with ADS-B 978 and 1090 (units that measure past 1 GHz)
+#if defined(DT_V2) || defined(DT_LITE_SMITH)
+#define DT_BAND_COUNT     26   // with ADS-B 978 and 1090 (chevybowtie PR #104)
 #else
 #define DT_BAND_COUNT     24
 #endif

@@ -151,7 +151,10 @@ const char *info_about[]={
   "2019-2024 Copyright @DiSlord (based on @edy555 source)",
   "Licensed under GPL.",
   "  https://github.com/DiSlord/NanoVNA-D",
-#ifdef __DT_LITE__
+#if defined(__DT_LITE__) && defined(DT_LITE_SMITH)
+  "NanoVNA-NS " DT_LITE_VERSION " by NorthernStudios" VNA_SHELL_NEWLINE_STR
+  "  https://github.com/uzzambutt/NanoVNA-DipStickV2",
+#elif defined(__DT_LITE__)
   "Dude Tested edition: DipStick " DT_LITE_VERSION VNA_SHELL_NEWLINE_STR
   "  Support DipStick: https://buymeacoffee.com/hamradiodude",
 #elif defined(__DT_ANALYZER__)

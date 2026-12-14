@@ -46,11 +46,10 @@ const dt_band_t dt_bands[DT_BAND_COUNT] = {
   {156000000, 162025000, "Marine"},
   {462550000, 467725000, "GMRS/FRS"},
   { 26965000,  27405000, "CB"},
-#ifdef DT_V2
-  // ADS-B aircraft receivers, on the units that measure past 1 GHz (from chevybowtie's pull request #104).
+#if DT_BAND_COUNT > 24
+  // ADS-B aircraft receivers (from chevybowtie's pull request #104).
   // Edges are wider than the signal, so the sweep shows an antenna's dip. 978 sits in the LoRa / 33cm
-  // calibration range and 1090 in the 1 to 3 GHz one. New bands go at the end: saved results and the
-  // power-on band are stored by index.
+  // calibration range; 1090 in the 1 to 3 GHz one (V2) or ADS-B one (Lite). New bands go at the end.
   { 968000000,  988000000, "ADS-B 978"},
   {1080000000, 1100000000, "ADS-B 1090"},
 #endif
@@ -81,6 +80,55 @@ int8_t dt_itu = DT_ITU_R2;
 // Index 0 = Region 1, 1 = Region 2, 2 = Region 3. 0 Hz = mode not used.
 // Sources: IARU R1/R2/R3 HF plans, ARRL band plan (R2), Considerate Operator guide.
 //------------------------------------------------------------------------------
+#ifdef DT_LITE_SMITH
+// Base Region 2 table + sparse R1/R3 overrides (identical values, saves ~700 B flash on STM32F072)
+static const freq_t dt_mode_hz_r2[DT_BAND_COUNT][DT_MODE_COUNT - 1] = {
+  /* 160m  */ { 1821500UL,  1805000UL,  1921500UL,  1885000UL,         0 },
+  /* 80m   */ { 3535000UL,  3585000UL,  3800000UL,  3885000UL,         0 },
+  /* 60m   */ { 5360500UL,  5360500UL,  5359000UL,         0,         0 },
+  /* 40m   */ { 7035000UL,  7097500UL,  7212500UL,  7290000UL,         0 },
+  /* 30m   */ {10115000UL, 10140000UL,         0,         0,         0 },
+  /* 20m   */ {14035000UL, 14082500UL, 14250000UL, 14286000UL,         0 },
+  /* 17m   */ {18084000UL, 18105000UL, 18139000UL,         0,         0 },
+  /* 15m   */ {21035000UL, 21090000UL, 21325000UL,         0,         0 },
+  /* 12m   */ {24905000UL, 24925000UL, 24960000UL,         0,         0 },
+  /* 10m   */ {28035000UL, 28110000UL, 28650000UL, 29100000UL, 29600000UL },
+  /* 6m    */ {50050000UL, 50700000UL, 50200000UL,         0, 52525000UL },
+  /* 2m    */ {144050000UL,145000000UL,144200000UL,        0,146520000UL },
+  /* 1.25m */ {222075000UL,223580000UL,222100000UL,        0,223500000UL },
+  /* 70cm  */ {432085000UL,        0, 432100000UL,         0,446000000UL },
+  /* 33cm  */ {902100000UL,        0, 902100000UL,         0,927500000UL },
+  /* 23cm  */ {1296100000UL,       0,1296100000UL,         0,1294500000UL },
+  /* LoRa433*/{        0, 433920000UL,         0,         0,         0 },
+  /* LoRa868*/{        0, 866500000UL,         0,         0,         0 },
+  /* LoRa915*/{        0, 915000000UL,         0,         0,         0 },
+  /* Air   */ {        0,         0,         0, 127500000UL,         0 },
+  /* MURS  */ {        0,         0,         0,         0, 153210000UL },
+  /* Marine*/ {        0,         0,         0,         0, 159012500UL },
+  /* GMRS  */ {        0,         0,         0,         0, 465137500UL },
+  /* CB    */ {        0,         0,  27385000UL,  27185000UL,         0 },
+#if DT_BAND_COUNT > 24
+  /* ADS978*/ {        0, 978000000UL,         0,         0,         0 },
+  /* ADS1090*/{        0,1090000000UL,         0,         0,         0 },
+#endif
+};
+static const struct { uint8_t band, region, mode; freq_t f; } dt_mode_ov[] = {
+  {  0, DT_ITU_R1, 1,   1824000UL }, {  0, DT_ITU_R1, 2,   1839000UL }, {  0, DT_ITU_R1, 4,   1855000UL },
+  {  1, DT_ITU_R1, 3,   3700000UL }, {  1, DT_ITU_R1, 4,         0UL },
+  {  3, DT_ITU_R1, 1,   7020000UL }, {  3, DT_ITU_R1, 2,   7074000UL }, {  3, DT_ITU_R1, 3,   7125000UL }, {  3, DT_ITU_R1, 4,         0UL },
+  {  5, DT_ITU_R1, 2,  14084500UL }, {  5, DT_ITU_R1, 3,  14231000UL },
+  {  7, DT_ITU_R1, 3,  21300500UL }, {  9, DT_ITU_R1, 3,  28660000UL },
+  { 10, DT_ITU_R1, 2,  50300000UL }, { 10, DT_ITU_R1, 5,  51510000UL },
+  { 11, DT_ITU_R1, 1, 144075000UL }, { 11, DT_ITU_R1, 2, 144900000UL }, { 11, DT_ITU_R1, 3, 144300000UL }, { 11, DT_ITU_R1, 5, 145500000UL },
+  { 13, DT_ITU_R1, 3, 432200000UL }, { 13, DT_ITU_R1, 5, 433500000UL },
+  {  0, DT_ITU_R3, 1,   1815000UL }, {  0, DT_ITU_R3, 2,   1835000UL }, {  0, DT_ITU_R3, 3,   1920000UL }, {  0, DT_ITU_R3, 4,   1855000UL },
+  {  1, DT_ITU_R3, 1,   3517500UL }, {  1, DT_ITU_R3, 2,   3573000UL }, {  1, DT_ITU_R3, 3,   3750000UL }, {  1, DT_ITU_R3, 4,         0UL },
+  {  3, DT_ITU_R3, 1,   7015000UL }, {  3, DT_ITU_R3, 2,   7074000UL }, {  3, DT_ITU_R3, 3,   7130000UL }, {  3, DT_ITU_R3, 4,         0UL },
+  {  4, DT_ITU_R3, 1,  10120000UL }, {  5, DT_ITU_R3, 2,  14090000UL }, {  5, DT_ITU_R3, 3,  14231000UL },
+  {  7, DT_ITU_R3, 3,  21300500UL }, {  9, DT_ITU_R3, 3,  28660000UL },
+  { 10, DT_ITU_R3, 2,  50300000UL }, { 11, DT_ITU_R3, 2, 144900000UL }, { 11, DT_ITU_R3, 5, 146500000UL }, { 13, DT_ITU_R3, 5, 433500000UL },
+};
+#else
 static const freq_t dt_mode_hz[3][DT_BAND_COUNT][DT_MODE_COUNT - 1] = {
   { /* Region 1 (Europe / Africa) */
     /*            CW         DIGITAL         SSB            AM            FM */
@@ -108,7 +156,7 @@ static const freq_t dt_mode_hz[3][DT_BAND_COUNT][DT_MODE_COUNT - 1] = {
     /* Marine*/ {        0,         0,         0,         0, 159012500UL },
     /* GMRS  */ {        0,         0,         0,         0, 465137500UL },
     /* CB    */ {        0,         0,  27385000UL,  27185000UL,         0 },
-#ifdef DT_V2
+#if DT_BAND_COUNT > 24
     /* ADS978*/ {        0, 978000000UL,         0,         0,         0 },
     /* ADS1090*/{        0,1090000000UL,         0,         0,         0 },
 #endif
@@ -138,7 +186,7 @@ static const freq_t dt_mode_hz[3][DT_BAND_COUNT][DT_MODE_COUNT - 1] = {
     /* Marine*/ {        0,         0,         0,         0, 159012500UL },
     /* GMRS  */ {        0,         0,         0,         0, 465137500UL },
     /* CB    */ {        0,         0,  27385000UL,  27185000UL,         0 },
-#ifdef DT_V2
+#if DT_BAND_COUNT > 24
     /* ADS978*/ {        0, 978000000UL,         0,         0,         0 },
     /* ADS1090*/{        0,1090000000UL,         0,         0,         0 },
 #endif
@@ -168,12 +216,13 @@ static const freq_t dt_mode_hz[3][DT_BAND_COUNT][DT_MODE_COUNT - 1] = {
     /* Marine*/ {        0,         0,         0,         0, 159012500UL },
     /* GMRS  */ {        0,         0,         0,         0, 465137500UL },
     /* CB    */ {        0,         0,  27385000UL,  27185000UL,         0 },
-#ifdef DT_V2
+#if DT_BAND_COUNT > 24
     /* ADS978*/ {        0, 978000000UL,         0,         0,         0 },
     /* ADS1090*/{        0,1090000000UL,         0,         0,         0 },
 #endif
   },
 };
+#endif
 
 static const char *const dt_mode_names[DT_MODE_COUNT] = {
   "BAND", "CW", "DIGITAL", "SSB", "AM", "FM"
@@ -190,11 +239,13 @@ const char *dt_itu_name(int region) {
   return dt_itu_names[region];
 }
 
+#ifndef DT_LITE_SMITH
 static int dt_itu_table(void) {
   if (dt_itu == DT_ITU_R1) return 0;
   if (dt_itu == DT_ITU_R3) return 2;
   return 1;
 }
+#endif
 
 freq_t dt_band_lo(int b) {
   if (b < 0 || b >= DT_BAND_COUNT) return 0;
@@ -229,7 +280,16 @@ freq_t dt_mode_target(int band, int mode) {
   if (band < 0 || band >= DT_BAND_COUNT) return 0;
   if (mode <= DT_MODE_BAND || mode >= DT_MODE_COUNT)
     return dt_band_center(band);
+#ifdef DT_LITE_SMITH
+  if (dt_itu != DT_ITU_R2) {
+    for (unsigned i = 0; i < sizeof dt_mode_ov / sizeof dt_mode_ov[0]; i++)
+      if (dt_mode_ov[i].band == (uint8_t)band && dt_mode_ov[i].region == (uint8_t)dt_itu && dt_mode_ov[i].mode == (uint8_t)mode)
+        return dt_mode_ov[i].f;
+  }
+  return dt_mode_hz_r2[band][mode - 1];
+#else
   return dt_mode_hz[dt_itu_table()][band][mode - 1];
+#endif
 }
 
 void dt_mode_apply(void) {
@@ -409,16 +469,24 @@ void dt_enter(void) {
   plot_set_measure_mode(MEASURE_DT_ANALYZER);
 }
 
-// Saved slot whose calibration covers [lo, hi] with the smallest span
+// Where a calibration came from, best first: made on this unit, restored from the card at the
+// first start, imported from the stock firmware's slots, built-in starter.
+static int dt_cal_rank(const properties_t *p) {
+  return p->_reserved == DT_CAL_STARTER ? 3 : p->_reserved == DT_CAL_IMPORTED ? 2 : p->_reserved == DT_CAL_FROM_SD ? 1 : 0;
+}
+
+// The calibration to use for lo..hi. One made on this unit always wins over one that was only
+// brought in (issue #95). Within the same origin the narrowest range wins.
 static int dt_find_cal_slot(freq_t lo, freq_t hi) {
-  int best = -1;
+  int best = -1, best_rank = 0;
   freq_t best_span = 0;
   for (int id = 0; id < SAVEAREA_MAX; id++) {
     const properties_t *p = get_properties(id);
     if (p == NULL || !(p->_cal_status & CALSTAT_APPLY)) continue;
     if (p->_cal_frequency0 > lo || p->_cal_frequency1 < hi) continue;
     freq_t span = p->_cal_frequency1 - p->_cal_frequency0;
-    if (best < 0 || span < best_span) { best = id; best_span = span; }
+    int rank = dt_cal_rank(p);
+    if (best < 0 || rank < best_rank || (rank == best_rank && span < best_span)) { best = id; best_rank = rank; best_span = span; }
   }
   return best;
 }
@@ -505,6 +573,7 @@ static void dt_coax_sweep(int slot) {
   dt_sweep_now(cal_frequency0, cal_frequency1, SWEEP_POINTS_MAX);
 }
 
+#define DT_COAX_VHF_MAX_M (SWEEP_POINTS_MAX >= 201 ? 10.0f : 5.0f)
 int dt_coaxtest_open(dt_cable_t *c) {
   int sa = dt_cal_slot_for(3000000, 28000000), sb = dt_cal_slot_for(50000000, 200000000);
   c->flags = 0;
@@ -513,12 +582,15 @@ int dt_coaxtest_open(dt_cable_t *c) {
   int s = sa >= 0 ? sa : sb;
   dt_coax_sweep(s);
   dt_cable_analyze(c, s == sa ? 3600000 : 50000000, s == sa ? 28000000 : 146000000);
-  // Short cables: the VHF/UHF sweep turns the phase further, so it reads finer
+  // Short cables: the VHF/UHF sweep turns the phase further, so it reads finer. Keep HF if
+  // VHF/UHF aliases or disagrees on the far end.
   if (s == sa && sb >= 0 && (c->flags & DT_CABLE_VALID) && !(c->flags & DT_CABLE_ALIAS) &&
-      299792458.0f * 0.66f * c->delay / 2 < 15.0f) {
-    s = sb;
-    dt_coax_sweep(s);
+      299792458.0f * 0.66f * c->delay / 2 < DT_COAX_VHF_MAX_M) {
+    uint8_t hf_end = c->flags & DT_CABLE_SHORT;
+    dt_coax_sweep(sb);
     dt_cable_analyze(c, 50000000, 146000000);
+    if ((c->flags & (DT_CABLE_VALID | DT_CABLE_ALIAS)) == DT_CABLE_VALID && (c->flags & DT_CABLE_SHORT) == hf_end) s = sb;
+    else { dt_coax_sweep(sa); dt_cable_analyze(c, 3600000, 28000000); }
   }
   dt_coax_stride = (uint8_t)((sweep_points + DT_COAX_KEEP - 1) / DT_COAX_KEEP);
   dt_coax_n = (sweep_points + dt_coax_stride - 1) / dt_coax_stride;

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NorthernStudios-DipStickV2 — NanoVNA-H WebUSB DFU Flasher</title>
+<title>NanoVNA-NS — NanoVNA-H WebUSB DFU Flasher</title>
 <style>
   :root {
     --bg: #0c111b; --card: #141c2c; --border: #27344d; --text: #e6edf7;
@@ -75,8 +75,8 @@
   <header>
     <div class="badge">NS</div>
     <div>
-      <h1>NorthernStudios-DipStickV2 WebUSB Flasher</h1>
-      <div class="sub">One-click STM32F072 DFU Flasher for the 2.8&quot; NanoVNA-H &middot; <a href="https://github.com/uzzambutt/NorthernStudios-DipStickV2" target="_blank" rel="noopener">GitHub Repo</a></div>
+      <h1>NanoVNA-NS WebUSB Flasher</h1>
+      <div class="sub">One-click STM32F072 DFU Flasher for the 2.8&quot; NanoVNA-H &middot; <a href="https://github.com/uzzambutt/NanoVNA-DipStickV2" target="_blank" rel="noopener">GitHub Repo</a></div>
     </div>
   </header>
 
@@ -106,7 +106,7 @@
       <button id="btnFetchLatest">Load Latest GitHub Release</button>
       <span id="fwStatus" class="pill">No firmware loaded</span>
     </div>
-    <div id="fwMeta" class="meta">Select <code>build/H.bin</code> or <code>NorthernStudios-DipStickV2.bin</code> (max 98,304 bytes).</div>
+    <div id="fwMeta" class="meta">Select <code>build/H.bin</code> or <code>NanoVNA-NS.bin</code> (max 98,304 bytes).</div>
   </div>
 
   <div class="card">
@@ -249,8 +249,8 @@
   $('btnFetchLatest').addEventListener('click', async () => {
     try {
       setPill('fwStatus', 'Fetching release...');
-      log('Querying GitHub API for latest NorthernStudios-DipStickV2 release...');
-      const rel = await fetch('https://api.github.com/repos/uzzambutt/NorthernStudios-DipStickV2/releases/latest');
+      log('Querying GitHub API for latest NanoVNA-DipStickV2 release...');
+      const rel = await fetch('https://api.github.com/repos/uzzambutt/NanoVNA-DipStickV2/releases/latest');
       if (!rel.ok) throw new Error('No GitHub Release published yet (HTTP ' + rel.status + '). Use Choose Local .bin File instead.');
       const j = await rel.json();
       const asset = (j.assets || []).find(a => a.name.endsWith('.bin'));
@@ -345,7 +345,7 @@
       dev = null;
       setPill('devStatus', 'Rebooted', 'ok');
       setPill('flashStatus', 'Flashed & Verified!', 'ok');
-      log('DONE! Your NanoVNA-H is now running NorthernStudios-DipStickV2.');
+      log('DONE! Your NanoVNA-H is now running NanoVNA-NS.');
     } catch (e) {
       setPill('flashStatus', 'Flash failed', 'err');
       log('ERROR: ' + e.message);

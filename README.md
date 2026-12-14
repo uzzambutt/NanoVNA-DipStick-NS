@@ -1,24 +1,24 @@
-# NorthernStudios-DipStickV2 (NanoVNA-H 2.8")
+# NanoVNA-NS v2.1 (NanoVNA-H 2.8")
 
-An independent **2.8" NanoVNA-H (`STM32F072`)** fork by **[NorthernStudios (@uzzambutt)](https://github.com/uzzambutt)**, forked from [NanoVNA-DipStick](https://github.com/HamRadioDude/NanoVNA-DipStick) by HamRadioDude, built on [NanoVNA-D](https://github.com/DiSlord/NanoVNA-D) by DiSlord and the original [NanoVNA](https://github.com/ttrftech/NanoVNA) by edy555.
+An independent **2.8" NanoVNA-H (`STM32F072`)** firmware by **[NorthernStudios (@uzzambutt)](https://github.com/uzzambutt)**, forked from [NanoVNA-DipStick](https://github.com/HamRadioDude/NanoVNA-DipStick) by HamRadioDude, built on [NanoVNA-D](https://github.com/DiSlord/NanoVNA-D) by DiSlord and the original [NanoVNA](https://github.com/ttrftech/NanoVNA) by edy555.
 
-Turn your 2.8" NanoVNA-H into a full handheld portrait RF lab—hold it with the ports on top and run Antenna Check, Tune Mode, SWR (with 1–2 fine zoom & live min envelope), Smith, R + jX, Return Loss (LogMag), PORT 2 S21 Through (with `-3 dB` BW/Q & Phase `±180°`), Custom Sweep, L-Match Calculator, CW RF Signal Generator, LCR/SRF Component Meter, TDR Visual Cable Fault Graph, Quartz Crystal Analyzer, Cable Check + 12-band Coax Loss, and Coax Test.
+Turn your 2.8" NanoVNA-H into a handheld portrait RF lab—hold it with the ports on top and run Antenna Check, Tune Mode, SWR (with 1–2 fine zoom & live min envelope), Smith Chart (50 Ω & 75 Ω with live reflection vector), R + jX, Return Loss (LogMag), PORT 2 S21 Through (with `-3 dB` BW/Q & Phase `±180°`), Custom Sweep, L-Match Calculator, CW RF Signal Generator, LCR/SRF Component Meter, TDR Visual Cable Fault Graph, Quartz Crystal Analyzer, Cable Check + 12-band Coax Loss, and Coax Test.
 
 > **Hardware target:** **2.8" NanoVNA-H (`STM32F072`, 128 KB flash)** only. Never flash this `.bin` onto a NanoVNA-H4, F V2, or V2_2.
-> **Bug reports & feature requests:** please open an issue on **[uzzambutt/NorthernStudios-DipStickV2/issues](https://github.com/uzzambutt/NorthernStudios-DipStickV2/issues)** (not on upstream `HamRadioDude/NanoVNA-DipStick`).
+> **Bug reports & feature requests:** please open an issue on **[uzzambutt/NanoVNA-DipStickV2/issues](https://github.com/uzzambutt/NanoVNA-DipStickV2/issues)** (not on upstream `HamRadioDude/NanoVNA-DipStick`).
 
-| Main Menu (`NS` DAY White) | S21 Through (`BW/Q`) | TDR Fault Graph | Xtal Analyzer (`Fs/Fp/Q`) |
+| Main Menu (`PAPER`) | Flipper Orange Theme | Smith Chart (`|Γ| / RL`) | About (`NanoVNA-NS v2.1`) |
 |---|---|---|---|
-| ![Main Menu](doc/dt-lite/menu.png) | ![S21 Through](doc/dt-lite/s21-through.png) | ![TDR Fault Graph](doc/dt-lite/tdr-fault.png) | ![Xtal Analyzer](doc/dt-lite/xtal-analyzer.png) |
+| ![Main Menu](doc/dt-lite/menu.png) | ![Flipper Theme](doc/dt-lite/menu-flipper.png) | ![Smith Chart](doc/dt-lite/smith-chart.png) | ![About](doc/dt-lite/about.png) |
 
 ---
 
 ## Features (`TARGET=F072 SMITH=1`)
 
 ### UI, Branding, Themes & Navigation
-- **Full `NS` Branding & Portrait Layout (240×320, ports on top):** `NS` status-bar badge on every screen, H4-style vector icons, `CAL OK`/`NO CAL`/band/battery cells, framed soft keys, smooth 4-level anti-aliased fonts, and a rebranded **NorthernStudios DipStick V2** About page with scannable GitHub profile (`@uzzambutt`) and repo QR codes.
-- **5 H4 Color Themes (`Settings → Theme`):** **DAY** (white default), **DT** (dark black & yellow), **NIGHT** (red), **PHOSPHOR** (green), and **CB SAFE** (colorblind-safe).
-- **Grouped 4-Tab Band Picker (`Bands`):** Quick segmented tabs for **HF**, **V/U**, **LoRa**, and **SVC** (`Airband`, `MURS`, `Marine`, `GMRS/FRS`, `CB`), showing calibration status for every band.
+- **Redesigned Industrial Portrait UI (240×320, ports on top):** Clean hardware-first launcher with custom vector icons, inverted solid-shadow focus pills, dotted scrollbar, tactile keycaps, crisp pixel battery meter, anti-aliased folded-ribbon **`N`** brand logo adapted to every theme, and a **NanoVNA-NS** About page with scannable GitHub profile (`@uzzambutt`) and repo (`NanoVNA-DipStickV2`) QR codes.
+- **5 Hardware Themes (`THEME` key on Home or `Settings → Theme`):** **PAPER** (warm off-white + orange accent, default), **FLIPPER** (high-visibility hardware orange + black), **CARBON** (dark matte charcoal + orange), **MONO** (high-contrast monochrome), and **GREEN** (phosphor green).
+- **Grouped 4-Tab Band Picker (`Bands`):** Quick segmented tabs for **HF**, **V/U**, **LoRa**, and **SVC** (`Airband`, `MURS`, `Marine`, `GMRS/FRS`, `CB`, `ADS-B 978/1090`), showing calibration status for every band.
 - **On-Screen Numeric Keypad:** Type exact target frequencies (MHz/kHz), CW Signal Generator frequencies, custom sweep start/stop limits, or custom coax velocity factor (`0.30–0.99`).
 - **`50 Ω / 75 Ω` Port Reference (`Settings → Port Z`)** and **Quick Reference Card (`Settings → Quick Ref`)** with an `SWR ↔ RL ↔ FWD% ↔ REFL%` table plus a live **Dipole (`½λ`) & Quarter-Wave (`¼λ`) Cut-Length Helper** for your active frequency.
 
@@ -26,10 +26,10 @@ Turn your 2.8" NanoVNA-H into a full handheld portrait RF lab—hold it with the
 - **Antenna Check:** Large SWR at target with 5-square rating, best SWR + frequency, **`2:1 BANDWIDTH`**, **`Z (TAP=MATCH)`** one-tap jump to the L-Match calculator, **SHORTEN / LENGTHEN / ON TARGET** hints, ITU region band-plan **MODE** targets, and a live mini-graph (tap for ghost trace).
 - **4 Live S11 Charts** (press **CHART** or click the jog wheel to cycle):
   1. **SWR Chart (`1.0–4.0` & Fine `1.0–2.0` Zoom):** Tap the Y-axis to toggle **Fine SWR Zoom (`1.0–2.0`)** with a dashed `1.5:1` line; tap **`[HOLD]` → `[ENV]` → `[CLR]`** to freeze a static snapshot or track a **live best-seen minimum SWR envelope** hands-free; tap **`[MIN]`** to jump to the dip.
-  2. **Smith Chart** with 2:1 SWR circle, impedance `R ± jX`, and live equivalent series **`L` / `C`**.
+  2. **Smith Chart (`50 Ω` & `75 Ω`)** properly re-referenced via `dt_point()` with 2:1 SWR circle, center `Z0` crosshair, live reflection vector footer (**`|Γ|`**, **phase `°`**, **Return Loss `dB`**), impedance `R ± jX`, and live equivalent series **`L` / `C`**.
   3. **R + jX Chart** auto-scaling symmetrically (`±25 Ω` to `±5000 Ω`) with live equivalent **`L` / `C`**.
   4. **Return Loss (`S11 LogMag dB`)** plotted `0` to `-40 dB` with a dashed `-10 dB` (`~2:1 SWR`) line and **`[MIN]`** dip jump.
-- **Tune Mode:** Continuous single-frequency sweep with huge SWR, **`RL / POWER`** (`dB` + forward %), **`Reflected %`**, **`EQ. L / C`**, **`Z (TAP=MATCH)`**, and SWR bar with best-seen marker.
+- **Tune Mode:** Continuous single-frequency sweep with huge SWR, full-width ledger rows with auto-scaling impedance (`Ω` / `kΩ`), **`RL / POWER`** (`dB` + forward %), **`Reflected %`**, **`EQ. L / C`**, **`Z (TAP=MATCH)`**, and SWR bar with best-seen marker.
 - **Multi-Band Scan (`Band Scan`):** Toggle between **HF Overview** (`1.5–31 MHz`, 10 HF bands) and **VHF/UHF Scan** (`45–475 MHz`, 9 bands: `6m`, `Airband`, `2m`, `MURS`, `Marine`, `1.25m`, `LoRa 433`, `70cm`, `GMRS/FRS`).
 
 ### RF Tools & Bench Instruments (`Main Menu → RF Tools`, all 9 on one page)
@@ -49,21 +49,27 @@ Turn your 2.8" NanoVNA-H into a full handheld portrait RF lab—hold it with the
 
 ---
 
-## Complete NanoVNA-H Screen Gallery (All 36 Screens, 240×320)
+## Complete NanoVNA-H Screen Gallery (40 Screens, 240×320)
 
-### 1. Main Menu, RF Tools, Grouped Bands & Settings
+### 1. 5 Hardware Themes (`PAPER`, `FLIPPER`, `CARBON`, `MONO`, `GREEN`)
 
-| Main Menu | RF Tools (All 9 Tools) | Grouped Band Picker | Settings |
+| PAPER (Default) | FLIPPER Orange | CARBON Dark | MONO | GREEN Phosphor |
+|---|---|---|---|---|
+| ![PAPER](doc/dt-lite/menu.png) | ![FLIPPER](doc/dt-lite/menu-flipper.png) | ![CARBON](doc/dt-lite/menu-carbon.png) | ![MONO](doc/dt-lite/menu-mono.png) | ![GREEN](doc/dt-lite/menu-green.png) |
+
+### 2. RF Lab, Grouped Bands & Settings
+
+| Main Menu | RF Lab (All 9 Tools) | Grouped Band Picker | Settings |
 |---|---|---|---|
-| ![Main Menu](doc/dt-lite/menu.png) | ![RF Tools](doc/dt-lite/rf-tools.png) | ![Grouped Band Picker](doc/dt-lite/bands-grouped.png) | ![Settings](doc/dt-lite/settings.png) |
+| ![Main Menu](doc/dt-lite/menu.png) | ![RF Lab](doc/dt-lite/rf-tools.png) | ![Grouped Band Picker](doc/dt-lite/bands-grouped.png) | ![Settings](doc/dt-lite/settings.png) |
 
-### 2. Antenna Check, Themes & Numeric Keypad
+### 3. Antenna Check & Numeric Keypad
 
-| Antenna Check (DAY White) | On Target (`✓`) | Antenna Check (DT Dark) | Frequency Keypad |
+| Antenna Check (`PAPER`) | On Target (`✓`) | Antenna Check (`FLIPPER`) | Frequency Keypad |
 |---|---|---|---|
-| ![Antenna Check](doc/dt-lite/antenna-check.png) | ![On Target](doc/dt-lite/antenna-check-on-target.png) | ![Antenna Check DT Dark](doc/dt-lite/antenna-check-dt-dark.png) | ![Keypad](doc/dt-lite/keypad-target.png) |
+| ![Antenna Check](doc/dt-lite/antenna-check.png) | ![On Target](doc/dt-lite/antenna-check-on-target.png) | ![Antenna Check FLIPPER](doc/dt-lite/antenna-check-dt-dark.png) | ![Keypad](doc/dt-lite/keypad-target.png) |
 
-### 3. S11 Charts, Fine `1–2` SWR Zoom & Ghost/Envelope Hold
+### 4. S11 Charts, Fine `1–2` SWR Zoom & Ghost/Envelope Hold
 
 | SWR Chart (`1–4`) | SWR Fine Zoom (`1–2`) | SWR Ghost / Envelope | Smith Chart (`L/C`) |
 |---|---|---|---|
@@ -73,7 +79,7 @@ Turn your 2.8" NanoVNA-H into a full handheld portrait RF lab—hold it with the
 |---|---|
 | ![R + jX Chart](doc/dt-lite/rx-chart.png) | ![LogMag S11](doc/dt-lite/logmag-chart.png) |
 
-### 4. PORT 2 (`S21`) Magnitude (`BW/Q`), S21 Phase, Custom Sweep & L-Match
+### 5. PORT 2 (`S21`) Magnitude (`BW/Q`), S21 Phase, Custom Sweep & L-Match
 
 | S21 Through (`BW/Q`) | S21 Phase (`±180°`) | Custom Frequency Span | L-Match (Step-Up) |
 |---|---|---|---|
@@ -83,31 +89,31 @@ Turn your 2.8" NanoVNA-H into a full handheld portrait RF lab—hold it with the
 |---|
 | ![L-Match Step-Down](doc/dt-lite/match-stepdown.png) |
 
-### 5. New RF Bench Instruments (Signal Gen, LCR/SRF, TDR Fault Graph, Xtal Analyzer)
+### 6. RF Bench Instruments (Signal Gen, LCR/SRF, TDR Fault Graph, Xtal Analyzer)
 
 | CW RF Signal Generator | LCR / SRF Component Meter | TDR Visual Cable Fault Graph | Quartz Crystal Analyzer |
 |---|---|---|---|
 | ![CW Signal Gen](doc/dt-lite/siggen.png) | ![LCR / SRF Meter](doc/dt-lite/lcr-meter.png) | ![TDR Fault Graph](doc/dt-lite/tdr-fault.png) | ![Xtal Analyzer](doc/dt-lite/xtal-analyzer.png) |
 
-### 6. Tune Mode & Multi-Band Scan (HF + VHF/UHF)
+### 7. Tune Mode & Multi-Band Scan (HF + VHF/UHF)
 
 | Tune Mode (`RL/PWR`, `L/C`) | HF Band Scan (`1.5–31 MHz`) | VHF/UHF Band Scan (`45–475 MHz`) |
 |---|---|---|
 | ![Tune Mode](doc/dt-lite/tune.png) | ![HF Band Scan](doc/dt-lite/hf-scan.png) | ![VHF/UHF Band Scan](doc/dt-lite/vhf-uhf-scan.png) |
 
-### 7. Cable Check, 12-Band Coax Loss & Coax Test
+### 8. Cable Check, 12-Band Coax Loss & Coax Test
 
 | Cable Check (Open) | Cable Check (Short Fault) | 12-Band Coax Loss Table | Coax Test (`Z0` & `VF`) |
 |---|---|---|---|
 | ![Cable Check](doc/dt-lite/cable-check.png) | ![Cable Check Short](doc/dt-lite/cable-short.png) | ![Coax Loss Table](doc/dt-lite/cable-loss-table.png) | ![Coax Test](doc/dt-lite/coax-test.png) |
 
-### 8. Calibration Wizard, Quick Ref (+ Cut Lengths) & About (`NS V2`)
+### 9. Calibration Wizard, Quick Ref (+ Cut Lengths) & About (`NanoVNA-NS v2.1`)
 
 | Calibrate Ranges | PORT 1 OPEN Step | Wrong-Part Warning | Calibrated & Saved |
 |---|---|---|---|
 | ![Calibrate Ranges](doc/dt-lite/calibrate-setup.png) | ![Calibrate Open](doc/dt-lite/calibrate.png) | ![Wrong Part Warning](doc/dt-lite/calibrate-wrong-part.png) | ![Calibrated](doc/dt-lite/calibrate-done.png) |
 
-| Quick Ref + Dipole/¼λ Cut Lengths | About (NorthernStudios V2 + QR Codes) |
+| Quick Ref + Dipole/¼λ Cut Lengths | About (`NanoVNA-NS v2.1` + QR Codes) |
 |---|---|
 | ![Quick Ref](doc/dt-lite/quick-ref.png) | ![About](doc/dt-lite/about.png) |
 
@@ -133,10 +139,10 @@ Turn your 2.8" NanoVNA-H into a full handheld portrait RF lab—hold it with the
 
 ## Installing on Your 2.8" NanoVNA-H
 
-> **Important:** Only flash **`NorthernStudios-DipStickV2.bin`** (`build/H.bin`) onto a **2.8" NanoVNA-H (`STM32F072`)**. Remove any SD card if your H has an SD slot. Calibrations at `0x08018000` are preserved as long as you do not run a full-chip erase.
+> **Important:** Only flash **`NanoVNA-NS.bin`** (`build/H.bin`) onto a **2.8" NanoVNA-H (`STM32F072`)**. Remove any SD card if your H has an SD slot. Calibrations at `0x08018000` are preserved as long as you do not run a full-chip erase.
 
 ### Option A: One-Click WebUSB Browser Flasher (Chrome / Edge, Zero Install)
-Open **[`docs/index.html`](docs/index.html)** (or enable **GitHub Pages → Deploy from branch → `/docs`** in repo Settings to host it at `https://uzzambutt.github.io/NorthernStudios-DipStickV2/`):
+Open **[`docs/index.html`](docs/index.html)** (or enable **GitHub Pages → Deploy from branch → `/docs`** in repo Settings to host it at `https://uzzambutt.github.io/NanoVNA-DipStickV2/`):
 1. Put your NanoVNA-H into DFU mode (hold jog button **in** while switching power on, or `Settings → Firmware` twice).
 2. Click **Connect NanoVNA-H (DFU)** *(on Windows, install WinUSB for `STM32 BOOTLOADER` with [Zadig](https://zadig.akeo.ie/) if prompted)*.
 3. Optionally click **Backup 128 KB (`h-backup.bin`)** to save your existing flash + calibrations.
@@ -164,8 +170,8 @@ dfu-util -d 0483:df11 -a 0 -s 0x08000000:leave -D build/H.bin
 
 ### Local Build (`arm-none-eabi-gcc` 13.2.1)
 ```bash
-git clone -b extended-rf-tools https://github.com/uzzambutt/NorthernStudios-DipStickV2.git
-cd NorthernStudios-DipStickV2
+git clone https://github.com/uzzambutt/NanoVNA-DipStickV2.git
+cd NanoVNA-DipStickV2
 
 make clean
 make -j4 TARGET=F072 SMITH=1
@@ -175,12 +181,12 @@ bash tools/check_lite.sh build/H.elf
 ### Memory Footprint (`TARGET=F072 SMITH=1`)
 | Region | Used | Capacity | Free |
 |---|---|---|---|
-| **Flash** (below calibration storage at `0x08018000`) | `96,394` B | `98,304` B (96 KB) | **`1,910` B** |
+| **Flash** (below calibration storage at `0x08018000`) | `98,202` B | `98,304` B (96 KB) | **`102` B** |
 | **RAM** | `15,424` B | `16,384` B (16 KB) | **`960` B** |
 | **USB Symbol Contract** (`tools/check_lite.sh`) | — | — | **`0 problem(s)`** |
 
 ### GitHub Actions Automated Builds & Releases
-[`.github/workflows/release-h.yml`](.github/workflows/release-h.yml) automatically builds `NorthernStudios-DipStickV2.bin`, checks `tools/check_lite.sh`, runs both PC simulators under AddressSanitizer/UBSan, uploads the firmware artifact on every push, and publishes a full **GitHub Release** (`.bin` + `.sha256`) whenever you push a version tag (e.g. `git tag v2.0.0 && git push origin v2.0.0`).
+[`.github/workflows/release-h.yml`](.github/workflows/release-h.yml) automatically builds `NanoVNA-NS.bin`, checks `tools/check_lite.sh`, runs both PC simulators under AddressSanitizer/UBSan, uploads the firmware artifact on every push, and publishes a full **GitHub Release** (`.bin` + `.sha256`) whenever you push a version tag (e.g. `git tag v2.0.0 && git push origin v2.0.0`).
 
 ### PC Simulator
 ```bash

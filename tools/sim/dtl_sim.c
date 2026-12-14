@@ -84,7 +84,11 @@ static int sim_serial, sim_console_resets;
 static void apply_VNA_mode(int idx, int op) { if (idx == VNA_MODE_CONNECTION && op == VNA_MODE_TOGGLE) { sim_serial ^= 1; sim_console_resets++; } }
 
 typedef struct { freq_t lo, hi; const char *name; } dt_band_t;
+#ifdef DT_LITE_SMITH
+#define DT_BAND_COUNT     26
+#else
 #define DT_BAND_COUNT     24
+#endif
 #define DT_BAND_HF_FIRST    0
 #define DT_BAND_VU_FIRST   10
 #define DT_BAND_LORA_FIRST 16
@@ -399,7 +403,7 @@ static void lcd_line(int x0, int y0, int x1, int y1) {
 }
 #define plot_printf snprintf
 #ifdef DT_LITE_SMITH
-#define DT_LITE_VERSION "V2.0 - NanoVNA-H"
+#define DT_LITE_VERSION "v2.1 - NanoVNA-H"
 #else
 #define DT_LITE_VERSION "LITE 0.16"
 #endif
@@ -639,6 +643,15 @@ int main(int argc, char **argv) {
   attached = PART_LOAD; loop_once(); loop_once(); screen("smith_load");
   attached = PART_OPEN; loop_once(); loop_once(); screen("smith_open");
   attached = PART_ANTENNA; loop_once();
+  // Verify Smith Chart vector coordinates respond to Port Z (50 ohm vs 75 ohm)
+  { int x50, y50, x75, y75;
+    l_sm_xy(L.marker, &x50, &y50);
+    L_CFG_FLAGS |= DT_FLAG_Z75;
+    l_sm_xy(L.marker, &x75, &y75);
+    expect("Smith vector coordinates re-reference for 75 ohm Port Z", x50 != x75 || y50 != y75);
+    L.dirty = true; l_render(); screen("smith_75ohm");
+    L_CFG_FLAGS &= (uint8_t)~DT_FLAG_Z75;
+    L.dirty = true; l_render(); }
   // Cycle Smith -> R + jX -> LogMag -> SWR
   push(); loop_once(); expect("jog push cycles Smith -> R + jX chart", L.view == LV_RX && L.have);
   screen("rx_chart");
@@ -809,10 +822,10 @@ int main(int argc, char **argv) {
     screen("bands_grouped");
     tap(90, 30); expect("tap V/U tab switches to VHF/UHF group", L.band_grp == 1 && l_list_len() == 6);
     keyl("GROUP"); expect("GROUP key steps to LoRa group", L.band_grp == 2 && l_list_len() == 3);
-    keyl("GROUP"); expect("GROUP key steps to Services group", L.band_grp == 3 && l_list_len() == 5);
+    keyl("GROUP"); expect("GROUP key steps to Services group (with ADS-B 978/1090)", L.band_grp == 3 && l_list_len() == 7);
     keyl("GROUP"); expect("GROUP key wraps back to HF group", L.band_grp == 0);
-    keyl("DOWN"); expect("DOWN pages HF list to 10m", L.sel == L_BAND_ROWS && L.top == L_BAND_ROWS);
-    long_push(); L.sel = LM_CAL; push(); expect("calibrate list open", L.view == LV_CAL_SETUP);
+    keyl("NEXT"); expect("NEXT pages HF list to 10m", L.sel == L_BAND_ROWS && L.top == L_BAND_ROWS);
+    long_push(); L.sel = LM_CAL; push(); expect("calibrate list open (4 presets incl. ADS-B)", L.view == LV_CAL_SETUP && l_list_len() == 4);
     keyl("DOWN"); expect("a list that fits on one page: DOWN still moves one row", L.sel == 1);
     keyl("UP"); expect("and UP one row", L.sel == 0);
 #else
@@ -841,8 +854,31 @@ int main(int argc, char **argv) {
   expect("main menu: the screens, Calibrate, then Settings", l_list_len() == LM_MAIN_N && !strcmp(l_menu_label(LM_MAIN_N - 1), "Settings") && LM_MAIN_N <= L_ROWS + 1);
   L.sel = LM_SET; push(); expect("Settings opens its own list", L.view == LV_SETTINGS && L.sel == 0 && l_list_len() == LM_SET_N);
   expect("Settings lists Theme to About", !strcmp(l_set_label(0), "Theme") && !strcmp(l_set_label(LM_SET_N - 1), "About"));
-  // Default theme is DAY (white); cycling steps through all 5 H4 themes without clobbering coax
+  // Theme cycling steps through all 5 palettes without clobbering coax
   { int coax = L_CFG_COAX;
+#ifdef DT_LITE_SMITH
+    expect("default theme is PAPER", L_THEME_IDX == 0 && !strcmp(l_set_value(0), "PAPER"));
+    screen("settings_paper");
+    l_go(LV_MENU, LM_CHECK); loop_once(); screen("home_paper");
+    l_go(LV_SETTINGS, 0);
+    push(); expect("Theme -> FLIPPER (orange LCD), coax kept", L_THEME_IDX == 1 && !strcmp(l_set_value(0), "FLIPPER") && L_CFG_COAX == coax);
+    screen("settings_flipper");
+    l_go(LV_MENU, LM_CHECK); loop_once(); screen("home_flipper");
+    l_open_band(5); l_go(LV_CHECK, 0); loop_once(); loop_once(); screen("check_20m_flipper");
+    l_go(LV_SMITH, 0); loop_once(); screen("smith_flipper");
+    l_tune_open(); loop_once(); loop_once(); screen("tune_flipper"); l_tune_leave();
+    l_go(LV_SETTINGS, 0);
+    push(); expect("Theme -> CARBON", L_THEME_IDX == 2 && !strcmp(l_set_value(0), "CARBON"));
+    l_go(LV_MENU, LM_CHECK); loop_once(); screen("home_carbon");
+    l_go(LV_SETTINGS, 0);
+    push(); expect("Theme -> MONO", L_THEME_IDX == 3 && !strcmp(l_set_value(0), "MONO"));
+    l_go(LV_MENU, LM_CHECK); loop_once(); screen("home_mono");
+    l_go(LV_SETTINGS, 0);
+    push(); expect("Theme -> GREEN", L_THEME_IDX == 4 && !strcmp(l_set_value(0), "GREEN"));
+    l_go(LV_MENU, LM_CHECK); loop_once(); screen("home_green");
+    l_go(LV_SETTINGS, 0);
+    push(); expect("Theme wraps back to PAPER", L_THEME_IDX == 0 && !strcmp(l_set_value(0), "PAPER") && L_CFG_COAX == coax);
+#else
     expect("default theme is DAY (white)", L_THEME_IDX == 0 && !strcmp(l_set_value(0), "DAY"));
     screen("settings_day");
     push(); expect("Theme -> DT (dark), coax kept", L_THEME_IDX == 1 && !strcmp(l_set_value(0), "DT") && L_CFG_COAX == coax);
@@ -854,6 +890,7 @@ int main(int argc, char **argv) {
     push(); expect("Theme -> PHOSPHOR", L_THEME_IDX == 3 && !strcmp(l_set_value(0), "PHOSPHOR"));
     push(); expect("Theme -> CB SAFE", L_THEME_IDX == 4 && !strcmp(l_set_value(0), "CB SAFE"));
     push(); expect("Theme wraps back to DAY (white)", L_THEME_IDX == 0 && !strcmp(l_set_value(0), "DAY") && L_CFG_COAX == coax);
+#endif
   }
   long_push(); expect("long push in Settings: the main menu, on Settings", L.view == LV_MENU && L.sel == LM_SET);
   push(); keyl("MENU"); expect("MENU key in Settings: the main menu, on Settings", L.view == LV_MENU && L.sel == LM_SET);
@@ -872,14 +909,23 @@ int main(int argc, char **argv) {
   // issue #19: touch calibration started by tapping its row must wait for that finger to lift
   L.sel = SX(LM_TOUCH); { int runs = touch_cal_runs, sv = config_saves; push();
     expect("touch calibration by the jog push runs, and is saved", touch_cal_runs == runs + 1 && rotation == L_ROT_PORTRAIT && config_saves == sv + 1);
-    loop_once(); tap(120, L_BAR_H + (SX(LM_TOUCH) - L.top) * L_ROW_H + L_ROW_H / 2);
+    loop_once();
+#ifdef DT_LITE_SMITH
+    tap(120, L_BAR_H + 4 + (SX(LM_TOUCH) - L.top) * L_ROW_H + L_ROW_H / 2);
+#else
+    tap(120, L_BAR_H + (SX(LM_TOUCH) - L.top) * L_ROW_H + L_ROW_H / 2);
+#endif
     expect("touch calibration by a tap starts only once the finger is up", L.view == LV_SETTINGS && L.sel == SX(LM_TOUCH) && touch_cal_runs == runs + 2 && touch_cal_finger_down == 0 && rotation == L_ROT_PORTRAIT);
     jog(-1); expect("the jog still works after it (nothing left waiting for a release)", L.sel == SX(LM_TOUCH) - 1); }
   printf("6a. A touch held over USB does not block a console command (issue #93)\n");
   { for (int g = 0; g < 4 && L.view != LV_MENU; g++) long_push();
     L.top = 0; L.sel = 0; L.dirty = true; loop_once();
     sim_touch_stuck = 1; sim_console_waiting = 1;  // `touch` held, and a command queued behind it for this thread
+#ifdef DT_LITE_SMITH
+    tap(120, L_BAR_H + 5 + (LM_TUNE - L.top) * L_FROW_H + L_FROW_H / 2);   // Tune Mode row on Flipper launcher
+#else
     tap(120, L_BAR_H + (LM_TUNE - L.top) * L_ROW_H + L_ROW_H / 2);   // would spin for ever if the wait ignored the command
+#endif
     expect("the tap was handled, and the wait for it to lift ended for the command", L.view == LV_TUNE && sim_finger_down());
     operation_requested |= OP_TOUCH; dt_ui_input();
     expect("a touch that is still down does nothing more", L.view == LV_TUNE);
@@ -890,7 +936,11 @@ int main(int argc, char **argv) {
   printf("6b. A panel that reads pressed for good does not freeze the screen (pull request 37)\n");
   { L.top = 0; L.sel = 0; L.dirty = true; loop_once();
     sim_touch_stuck = 1;                           // stuck panel, and no console command to end the wait
+#ifdef DT_LITE_SMITH
+    tap(120, L_BAR_H + 5 + (LM_TUNE - L.top) * L_FROW_H + L_FROW_H / 2);
+#else
     tap(120, L_BAR_H + (LM_TUNE - L.top) * L_ROW_H + L_ROW_H / 2);   // would spin for ever without the time limit
+#endif
     expect("the tap was handled, and the wait gave up", L.view == LV_TUNE && sim_finger_down());
     long_push(); expect("the jog still works with the panel stuck", L.view == LV_MENU);
     sim_touch_stuck = 0;
@@ -930,10 +980,17 @@ int main(int argc, char **argv) {
     // room in the bar at 100 %: title, band (or range) name and battery must not touch
     const dt_font_t *f = &dt_font_smallb;
     int tight = 0, bw = l_width_f(f, "100%");
+#ifdef DT_LITE_SMITH
+    for (int b = 0; b < DT_BAND_COUNT; b++)
+      if (30 + l_width_f(f, "ANTENNA") + 4 > L_W - bw - 27 - 8 - l_width_f(f, dt_bands[b].name)) { tight++; printf("   too long: %s\n", dt_bands[b].name); }
+    for (int r = 0; r < L_CAL_PRESETS; r++)
+      if (30 + l_width_f(f, "CALIBRATE") + 4 > L_W - bw - 27 - 8 - l_width_f(f, l_cal_ranges[r].name)) tight++;
+#else
     for (int b = 0; b < DT_BAND_COUNT; b++)
       if (24 + l_width_f(f, "ANTENNA CHECK") + 4 > L_W - 4 - bw - 6 - l_width_f(f, dt_bands[b].name)) { tight++; printf("   too long: %s\n", dt_bands[b].name); }
     for (int r = 0; r < L_CAL_PRESETS; r++)
       if (24 + l_width_f(f, "CALIBRATE") + 4 > L_W - 4 - bw - 6 - l_width_f(f, l_cal_ranges[r].name)) tight++;
+#endif
     expect("title, band name and battery fit side by side", tight == 0);
     sim_vbat = 3950; L.view = LV_MENU; L.sel = LM_CHECK; screen("menu_battery");
     expect("3.95 V shows 83%", l_bat_pct == 83 && l_bat_w == bw);
@@ -963,6 +1020,21 @@ int main(int argc, char **argv) {
     int y0 = L_BAR_H + L_ROWS * L_ROW_H;
     l_open_band(5); l_go(LV_CHECK, 0); loop_once(); loop_once();   // its SWR graph reaches into that strip
     long_push(); expect("back on the menu", L.view == LV_MENU);
+#ifdef DT_LITE_SMITH
+    // Flipper launcher fills y = 25..272 (8 * 31); test strip below rows (y = 274..281) is clean & non-interactive
+    { uint8_t br = fb[278][2][0], bg = fb[278][2][1], bb = fb[278][2][2];
+      int ink = 0; for (int y = 275; y < L_KEYS_Y; y++) for (int x = 0; x < L_W; x++)
+        if (abs(fb[y][x][0] - br) + abs(fb[y][x][1] - bg) + abs(fb[y][x][2] - bb) > 20) ink++;
+      expect("nothing left over from Antenna Check under the launcher", ink == 0); }
+    screen("menu_strip_clear");
+    L.sel = 0; L.top = 0; L.dirty = true; l_render();
+    uint8_t fl = L_CFG_FLAGS, bd = L_CFG_BAND;
+    tap(120, 278);
+    expect("a tap under the last row opens nothing", L.view == LV_MENU && L.sel == 0 && L_CFG_FLAGS == fl && L_CFG_BAND == bd);
+    l_open_bands_at(0); L.dirty = true; l_render();
+    tap(120, L_BAND_Y + L_BAND_ROWS * L_ROW_H + 1); expect("same on the band list", L.view == LV_BANDS && L.sel == 0);
+    tap(120, L_BAND_Y + L_BAND_ROWS * L_ROW_H - 4); expect("the last row on screen still opens", L.view == LV_CHECK && dt_band == L_BAND_ROWS - 1);
+#else
     { uint8_t br = fb[L_BAR_H + L_ROW_H + 1][L_W - 1][0], bg = fb[L_BAR_H + L_ROW_H + 1][L_W - 1][1], bb = fb[L_BAR_H + L_ROW_H + 1][L_W - 1][2];
       int ink = 0; for (int y = y0; y < L_KEYS_Y; y++) for (int x = 0; x < L_W; x++)
         if (abs(fb[y][x][0] - br) + abs(fb[y][x][1] - bg) + abs(fb[y][x][2] - bb) > 20) ink++;
@@ -972,11 +1044,6 @@ int main(int argc, char **argv) {
     uint8_t fl = L_CFG_FLAGS, bd = L_CFG_BAND;
     tap(120, y0 + (L_KEYS_Y - y0) / 2);
     expect("a tap under the last row opens nothing (it was the hidden next row)", L.view == LV_MENU && L.sel == 0 && L_CFG_FLAGS == fl && L_CFG_BAND == bd);
-#ifdef DT_LITE_SMITH
-    l_open_bands_at(0); L.dirty = true; l_render();
-    tap(120, L_BAND_Y + L_BAND_ROWS * L_ROW_H + 1); expect("same on the band list", L.view == LV_BANDS && L.sel == 0);
-    tap(120, L_BAND_Y + L_BAND_ROWS * L_ROW_H - 4); expect("the last row on screen still opens", L.view == LV_CHECK && dt_band == L_BAND_ROWS - 1);
-#else
     L.view = LV_BANDS; L.sel = 0; L.top = 0; L.dirty = true; l_render();
     tap(120, y0 + 1); expect("same on the band list", L.view == LV_BANDS && L.sel == 0);
     tap(120, y0 - 4); expect("the last row on screen still opens", L.view == LV_CHECK && dt_band == L_ROWS - 1);
@@ -998,11 +1065,11 @@ int main(int argc, char **argv) {
     l_open_band(5); dt_mode_apply(); l_go(LV_CHECK, 0); loop_once(); loop_once();
     freq_t centre = dt_target_freq;
 #ifdef DT_LITE_SMITH
-    const int kty = 140, kmy = 155;
+    const int ktx = 120, kty = 141, kmx = 120, kmy = 155;
 #else
-    const int kty = 132, kmy = 148;
+    const int ktx = 120, kty = 132, kmx = 120, kmy = 148;
 #endif
-    tap(120, kty); if (L.dirty || L.live) l_render();
+    tap(ktx, kty); if (L.dirty || L.live) l_render();
     expect("tapping TARGET opens the number pad, with nothing typed", L.view == LV_KEYPAD && L.kp_target == 1 && !L.kp[0]);
     expect("keys: BACK, RESET, kHz, MHz", !strcmp(sim_keys[0], "BACK") && !strcmp(sim_keys[1], "RESET") && !strcmp(sim_keys[2], "kHz") && !strcmp(sim_keys[3], "MHz"));
     KP("14.2"); expect("typed 14.2", !strcmp(L.kp, "14.2"));
@@ -1010,19 +1077,19 @@ int main(int argc, char **argv) {
     KP("5<"); expect("the arrow key takes the last digit back", !strcmp(L.kp, "14.2"));
     screen("keypad_target"); live_check("keypad_target");
     keyl("MHz"); expect("MHz: back in Antenna Check with the target at 14.200", L.view == LV_CHECK && dt_target_freq == 14200000);
-    tap(120, kty); KP("14150"); keyl("kHz"); expect("kHz: 14150 kHz is 14.150 MHz", L.view == LV_CHECK && dt_target_freq == 14150000);
-    tap(120, kty); KP("7.1"); keyl("MHz");
+    tap(ktx, kty); KP("14150"); keyl("kHz"); expect("kHz: 14150 kHz is 14.150 MHz", L.view == LV_CHECK && dt_target_freq == 14150000);
+    tap(ktx, kty); KP("7.1"); keyl("MHz");
     expect("a frequency outside the sweep is refused, with a reason", L.view == LV_KEYPAD && L.kp_err && dt_target_freq == 14150000);
     screen("keypad_target_error");
     KP("<"); expect("typing again clears the reason", !L.kp_err);
     keyl("BACK"); expect("BACK leaves the target unchanged", L.view == LV_CHECK && dt_target_freq == 14150000);
-    tap(120, kty); keyl("MHz"); expect("nothing typed, MHz: back unchanged", L.view == LV_CHECK && dt_target_freq == 14150000);
-    tap(120, kty); long_push(); expect("a long push in the number pad goes back to Antenna Check", L.view == LV_CHECK && dt_target_freq == 14150000);
-    tap(120, kty); KP("14.3"); push(); expect("jog push enters MHz", L.view == LV_CHECK && dt_target_freq == 14300000);
-    tap(120, kty); KP("999999999"); KP("9"); expect("nine characters at most", strlen(L.kp) == 9);
+    tap(ktx, kty); keyl("MHz"); expect("nothing typed, MHz: back unchanged", L.view == LV_CHECK && dt_target_freq == 14150000);
+    tap(ktx, kty); long_push(); expect("a long push in the number pad goes back to Antenna Check", L.view == LV_CHECK && dt_target_freq == 14150000);
+    tap(ktx, kty); KP("14.3"); push(); expect("jog push enters MHz", L.view == LV_CHECK && dt_target_freq == 14300000);
+    tap(ktx, kty); KP("999999999"); KP("9"); expect("nine characters at most", strlen(L.kp) == 9);
     keyl("MHz"); expect("a number far too big is refused, not wrapped round", L.view == LV_KEYPAD && L.kp_err && dt_target_freq == 14300000);
     keyl("RESET"); expect("RESET: the target back to the mode's frequency", L.view == LV_CHECK && dt_target_freq == centre);
-    tap(120, kmy); expect("a tap on MODE still steps the mode", L.view == LV_CHECK);
+    tap(kmx, kmy); expect("a tap on MODE still steps the mode", L.view == LV_CHECK);
     l_tune_open(); loop_once();
     freq_t before = L.tune_f;
     tap(120, 115); if (L.dirty || L.live) l_render();
@@ -1053,8 +1120,14 @@ int main(int argc, char **argv) {
       keyl(label); expect(what ": " label " leads to " #ok, (ok)); } while (0)
     l_open_band(5);
     l_go(LV_MENU, 0); L.dirty = true; l_render();
+#ifdef DT_LITE_SMITH
+    expect("Home Dashboard: THEME, up, down, OPEN", !strcmp(sim_keys[0], "THEME") && !strcmp(sim_keys[3], "OPEN"));
+    tap(30, 300); expect("THEME key on Home cycles palette", L_THEME_IDX == 1);
+    l_set_theme(0); L.dirty = true; l_render();
+#else
     expect("Main menu: nothing to leave, then UP, DOWN, OPEN", !sim_keys[0] && !strcmp(sim_keys[1], "UP") && !strcmp(sim_keys[2], "DOWN") && !strcmp(sim_keys[3], "OPEN"));
     tap(30, 300); expect("...and a tap where the first key would be does nothing", L.view == LV_MENU && L.sel == 0);
+#endif
     WAYOUT("Antenna Check",          l_go(LV_CHECK, 0),                                    "MENU", L.view == LV_MENU && L.sel == LM_CHECK);
     WAYOUT("Band list",              l_go(LV_BANDS, 0),                                    "MENU", L.view == LV_MENU);
     WAYOUT("Tune Mode",              l_tune_open(),                                        "MENU", L.view == LV_MENU && L.sel == LM_TUNE);
